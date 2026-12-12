@@ -39,6 +39,13 @@ final class AppModel: ObservableObject {
     @Published var smartSearch: Bool { didSet { store() } }
     @Published var soundOn: Bool { didSet { store() } }
 
+    // 本机不可用时自动切换的云端配置
+    @Published var autoFallback: Bool { didSet { store() } }
+    @Published var fallbackBase: String { didSet { store() } }
+    @Published var fallbackKey: String { didSet { store() } }
+    @Published var fallbackModel: String { didSet { store() } }
+    @Published var fallbackName: String { didSet { store() } }
+
     @Published var sessions: [ChatSession] = [ChatSession(title: "新会话")]
     @Published var busy = false
     @Published var islandOpen = false
@@ -59,6 +66,11 @@ final class AppModel: ObservableObject {
         deepThink = (d.object(forKey: "deepThink") as? Bool) ?? true
         smartSearch = (d.object(forKey: "smartSearch") as? Bool) ?? false
         soundOn = (d.object(forKey: "soundOn") as? Bool) ?? false
+        autoFallback = (d.object(forKey: "autoFallback") as? Bool) ?? true
+        fallbackBase = d.string(forKey: "fallbackBase") ?? "https://api.deepseek.com"
+        fallbackKey = d.string(forKey: "fallbackKey") ?? ""
+        fallbackModel = d.string(forKey: "fallbackModel") ?? "deepseek-chat"
+        fallbackName = d.string(forKey: "fallbackName") ?? "DeepSeek V3"
     }
 
     private func store() {
@@ -72,6 +84,11 @@ final class AppModel: ObservableObject {
         d.set(deepThink, forKey: "deepThink")
         d.set(smartSearch, forKey: "smartSearch")
         d.set(soundOn, forKey: "soundOn")
+        d.set(autoFallback, forKey: "autoFallback")
+        d.set(fallbackBase, forKey: "fallbackBase")
+        d.set(fallbackKey, forKey: "fallbackKey")
+        d.set(fallbackModel, forKey: "fallbackModel")
+        d.set(fallbackName, forKey: "fallbackName")
     }
 
     var active: ChatSession {
@@ -108,7 +125,7 @@ final class AppModel: ObservableObject {
     }
 
     func send(_ text: String, image: Data?) async {
-        guard !apiKey.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard !apiKey.trimmingCharacters(in: .whitespaces).isEmpty || (autoFallback && !fallbackKey.isEmpty) else { return }
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let userText = body.isEmpty ? "看看这张图" : body
 
@@ -145,61 +162,86 @@ final class AppModel: ObservableObject {
             }
         }
 
-        guard let url = URL(string: trimmedBase + "/chat/completions") else { return }
+        do {
+            try await streamReply(base: trimmedBase, key: apiKey, model: model,
+                                  modelName: modelName, msgs: msgs, replyIndex: replyIndex)
+        } catch {
+            if autoFallback && !fallbackKey.isEmpty {
+                if replyIndex < active.messages.count {
+                    active.messages[replyIndex].text = "（本机不可用，已切换云端…）\n"
+                }
+                island("已切云端", fallbackName)
+                Island.shared.update(status: "已切云端", detail: fallbackName,
+                                     progress: 0.3, step: "云端重试", eta: "预计 10 秒")
+                do {
+                    try await streamReply(base: fallbackBase, key: fallbackKey, model: fallbackModel,
+                                          modelName: fallbackName, msgs: msgs, replyIndex: replyIndex)
+                    return
+                } catch {
+                    setError(replyIndex, error)
+                    return
+                }
+            }
+            setError(replyIndex, error)
+        }
+    }
+
+    private func setError(_ replyIndex: Int, _ error: Error) {
+        let ns = error as NSError
+        let hint: String
+        switch ns.code {
+        case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
+            hint = "网络连接失败：确认手机和电脑在同一个 Wi-Fi，或云端 Base URL 是否正确。"
+        case NSURLErrorTimedOut:
+            hint = "请求超时：模型可能被限流，换一个模型或稍后再试。"
+        case NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost:
+            hint = "连不上服务器：检查 Base URL、端口和网络。"
+        default:
+            hint = error.localizedDescription
+        }
+        if replyIndex < active.messages.count {
+            let cur = active.messages[replyIndex].text
+            active.messages[replyIndex].text = cur.isEmpty ? "[错误] \(hint)" : cur + "\n[错误] \(hint)"
+        }
+    }
+
+    private func streamReply(base: String, key: String, model: String, modelName: String,
+                             msgs: [[String: Any]], replyIndex: Int) async throws {
+        guard let url = URL(string: base + "/chat/completions") else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = 180
-        req.setValue("Bearer \(apiKey.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
+        req.setValue("Bearer \(key.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let payload: [String: Any] = ["model": model, "stream": true, "messages": msgs]
-        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
-        req.httpBody = data
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
-        do {
-            let (bytes, response) = try await URLSession.shared.bytes(for: req)
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                var err = ""
-                for try await line in bytes.lines { err += line }
-                if replyIndex < active.messages.count {
-                    active.messages[replyIndex].text = "请求失败(\(http.statusCode))：\(err.prefix(600))"
-                }
-                return
-            }
-            for try await line in bytes.lines {
-                guard line.hasPrefix("data:") else { continue }
-                let chunk = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-                if chunk == "[DONE]" { break }
-                guard let cd = chunk.data(using: .utf8),
-                      let obj = try? JSONSerialization.jsonObject(with: cd) as? [String: Any],
-                      let choices = obj["choices"] as? [[String: Any]],
-                      let first = choices.first,
-                      let delta = first["delta"] as? [String: Any],
-                      let piece = delta["content"] as? String,
-                      !piece.isEmpty else { continue }
-                if replyIndex < active.messages.count {
-                    if active.messages[replyIndex].text.isEmpty {
-                        Island.shared.update(status: "回答中", detail: modelName,
-                                             progress: 0.6, step: "接收回答", eta: "即将完成")
-                    }
-                    active.messages[replyIndex].text += piece
-                }
-            }
-        } catch {
-            let ns = error as NSError
-            let hint: String
-            switch ns.code {
-            case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
-                hint = "网络连接失败：确认手机和电脑在同一个 Wi-Fi，且电脑上的中转在运行。"
-            case NSURLErrorTimedOut:
-                hint = "请求超时：免费模型可能被限流，换成 subq-savant-1.4-free 或稍后再试。"
-            case NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost:
-                hint = "连不上服务器：检查 Base URL、端口，以及电脑防火墙是否放行。"
-            default:
-                hint = error.localizedDescription
-            }
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            var err = ""
+            for try await line in bytes.lines { err += line }
             if replyIndex < active.messages.count {
-                let cur = active.messages[replyIndex].text
-                active.messages[replyIndex].text = cur.isEmpty ? "[错误] \(hint)" : cur + "\n[错误] \(hint)"
+                active.messages[replyIndex].text = "请求失败(\(http.statusCode))：\(err.prefix(600))"
+            }
+            return
+        }
+        for try await line in bytes.lines {
+            guard line.hasPrefix("data:") else { continue }
+            let chunk = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+            if chunk == "[DONE]" { break }
+            guard let cd = chunk.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: cd) as? [String: Any],
+                  let choices = obj["choices"] as? [[String: Any]],
+                  let first = choices.first,
+                  let delta = first["delta"] as? [String: Any],
+                  let piece = delta["content"] as? String,
+                  !piece.isEmpty else { continue }
+            if replyIndex < active.messages.count {
+                if active.messages[replyIndex].text.isEmpty {
+                    Island.shared.update(status: "回答中", detail: modelName,
+                                         progress: 0.6, step: "接收回答", eta: "即将完成")
+                }
+                active.messages[replyIndex].text += piece
             }
         }
     }
