@@ -41,6 +41,7 @@ targets:
         NSCameraUsageDescription: Take a photo to send to the AI
         NSMicrophoneUsageDescription: Voice call needs the microphone
         NSSpeechRecognitionUsageDescription: Voice call needs speech recognition
+        NSLocalNetworkUsageDescription: Lumen needs local network access to reach your self-hosted AI relay on this computer
         NSSupportsLiveActivities: true
 
   LumenWidget:
