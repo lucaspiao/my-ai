@@ -204,32 +204,48 @@ final class AppModel: ObservableObject {
             }
         }
 
-        do {
-            try await streamReply(base: trimmedBase, key: apiKey, model: model,
-                                  modelName: modelName, msgs: msgs, replyIndex: replyIndex)
-        } catch {
-            if autoFallback && !fallbackKey.isEmpty {
+        var configs: [(String, String, String, String)] = []
+        if !apiKey.trimmingCharacters(in: .whitespaces).isEmpty {
+            configs.append((trimmedBase, apiKey, model, modelName))
+        }
+        if autoFallback && !fallbackKey.trimmingCharacters(in: .whitespaces).isEmpty {
+            configs.append((fallbackBase, fallbackKey, fallbackModel, fallbackName))
+        }
+        if configs.isEmpty {
+            setError(replyIndex, URLError(.badURL))
+            return
+        }
+
+        var lastError: Error?
+        for (idx, cfg) in configs.enumerated() {
+            if idx > 0 {
                 if replyIndex < active.messages.count {
                     active.messages[replyIndex].text = "（本机不可用，已切换云端…）\n"
                 }
-                island("已切云端", fallbackName)
-                Island.shared.update(status: "已切云端", detail: fallbackName,
+                island("已切云端", cfg.3)
+                Island.shared.update(status: "已切云端", detail: cfg.3,
                                      progress: 0.3, step: "云端重试", eta: "预计 10 秒")
-                do {
-                    try await streamReply(base: fallbackBase, key: fallbackKey, model: fallbackModel,
-                                          modelName: fallbackName, msgs: msgs, replyIndex: replyIndex)
-                    return
-                } catch {
-                    setError(replyIndex, error)
-                    return
-                }
             }
-            setError(replyIndex, error)
+            do {
+                try await streamReply(base: cfg.0, key: cfg.1, model: cfg.2,
+                                      modelName: cfg.3, msgs: msgs, replyIndex: replyIndex)
+                return
+            } catch {
+                lastError = error
+            }
         }
+        setError(replyIndex, lastError ?? URLError(.unknown))
     }
 
     private func setError(_ replyIndex: Int, _ error: Error) {
         let ns = error as NSError
+        if ns.domain == "LumenHTTP" {
+            if replyIndex < active.messages.count {
+                let cur = active.messages[replyIndex].text
+                active.messages[replyIndex].text = cur.isEmpty ? "[错误] \(ns.localizedDescription)" : cur + "\n[错误] \(ns.localizedDescription)"
+            }
+            return
+        }
         let hint: String
         switch ns.code {
         case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
@@ -262,10 +278,8 @@ final class AppModel: ObservableObject {
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             var err = ""
             for try await line in bytes.lines { err += line }
-            if replyIndex < active.messages.count {
-                active.messages[replyIndex].text = "请求失败(\(http.statusCode))：\(err.prefix(600))"
-            }
-            return
+            throw NSError(domain: "LumenHTTP", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: "请求失败(\(http.statusCode))：\(err.prefix(400))"])
         }
         for try await line in bytes.lines {
             guard line.hasPrefix("data:") else { continue }
@@ -286,14 +300,29 @@ final class AppModel: ObservableObject {
                 active.messages[replyIndex].text += piece
             }
         }
+        if replyIndex < active.messages.count, active.messages[replyIndex].text.isEmpty {
+            active.messages[replyIndex].text = "（模型没有返回内容，换一个模型或稍后再试）"
+        }
     }
 
     func chatOnce(_ text: String) async -> String {
-        guard let url = URL(string: trimmedBase + "/chat/completions") else { return "地址无效" }
+        var order: [(String, String, String)] = []
+        if !apiKey.trimmingCharacters(in: .whitespaces).isEmpty { order.append((trimmedBase, apiKey, model)) }
+        if autoFallback && !fallbackKey.trimmingCharacters(in: .whitespaces).isEmpty {
+            order.append((fallbackBase, fallbackKey, fallbackModel))
+        }
+        for cfg in order {
+            if let r = await chatOnceWith(base: cfg.0, key: cfg.1, model: cfg.2, text: text) { return r }
+        }
+        return "连接失败：本机和云端都不可用"
+    }
+
+    private func chatOnceWith(base: String, key: String, model: String, text: String) async -> String? {
+        guard let url = URL(string: base + "/chat/completions") else { return nil }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = 60
-        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let payload: [String: Any] = [
             "model": model,
@@ -302,13 +331,11 @@ final class AppModel: ObservableObject {
                 ["role": "user", "content": text],
             ],
         ]
-        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return "请求构造失败" }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
         req.httpBody = data
         do {
             let (respData, response) = try await URLSession.shared.data(for: req)
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                return "请求失败(\(http.statusCode))"
-            }
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 { return nil }
             if let obj = try? JSONSerialization.jsonObject(with: respData) as? [String: Any],
                let choices = obj["choices"] as? [[String: Any]],
                let first = choices.first,
@@ -316,9 +343,9 @@ final class AppModel: ObservableObject {
                let content = msg["content"] as? String {
                 return content
             }
-            return "没有内容"
+            return nil
         } catch {
-            return "连接失败：\(error.localizedDescription)"
+            return nil
         }
     }
 
