@@ -213,7 +213,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     final url = Uri.parse('${s.normalizedBase}/chat/completions');
     final history = _cur.msgs
         .where((m) => m.content.isNotEmpty)
-        .map((m) => {'role': m.role, 'content': m.content})
+        .map((m) => {'role': m.role == 'ai' ? 'assistant' : m.role, 'content': m.content})
         .toList();
     final body = {
       'model': s.model,
