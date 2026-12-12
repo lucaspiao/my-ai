@@ -6,6 +6,9 @@ struct LumenAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         var status: String
         var detail: String
+        var progress: Double   // 0...1
+        var step: String       // 当前步骤
+        var eta: String        // 预计完成
     }
     var title: String
 }
