@@ -269,12 +269,17 @@ struct AutomationSheet: View {
 
     private func gesture(up: Bool) async {
         guard let img = shot else { await refresh(); return }
-        let w = Int(img.size.width), h = Int(img.size.height)
         let sc = shotScale(img.size.width)
-        let cx = w / 2 / sc
-        let body: [String: Any] = up
-            ? ["x1": cx, "y1": h / 4 * 3 / sc, "x2": cx, "y2": h / 4 / sc, "duration": 0.3]
-            : ["x1": cx, "y1": h / 4 / sc, "x2": cx, "y2": h / 4 * 3 / sc, "duration": 0.3]
+        let lw = Double(img.size.width) / Double(sc)
+        let lh = Double(img.size.height) / Double(sc)
+        let cx = Int(lw / 2)
+        let yTop = Int(lh * 0.28)
+        let yBottom = Int(lh * 0.72)
+        var body: [String: Any] = ["duration": 0.3]
+        body["x1"] = cx
+        body["x2"] = cx
+        body["y1"] = up ? yBottom : yTop
+        body["y2"] = up ? yTop : yBottom
         await post("/swipe", body)
         try? await Task.sleep(nanoseconds: 700_000_000)
         await refresh()
