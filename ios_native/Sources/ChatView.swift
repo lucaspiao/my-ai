@@ -91,9 +91,9 @@ struct ChatView: View {
         .animation(.easeOut(duration: 0.25), value: showDrawer)
         .sheet(item: $sheet) { kind in
             switch kind {
-            case .model: ModelSheet().environmentObject(m)
-            case .settings: SettingsSheet().environmentObject(m)
-            case .status: StatusSheet().environmentObject(m)
+            case .model: ModelSheet().environmentObject(m).presentationDragIndicator(.visible)
+            case .settings: SettingsSheet().environmentObject(m).presentationDragIndicator(.visible)
+            case .status: StatusSheet().environmentObject(m).presentationDragIndicator(.visible)
             }
         }
         .fullScreenCover(isPresented: $showCall) {
@@ -431,6 +431,14 @@ struct ChatView: View {
         .glass(radius: 28)
         .padding(.vertical, 8)
         .padding(.leading, 6)
+        .gesture(
+            DragGesture()
+                .onEnded { value in
+                    if value.translation.width < -40 {
+                        withAnimation(.easeOut(duration: 0.22)) { showDrawer = false }
+                    }
+                }
+        )
     }
 
     private func drawerBtn(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
