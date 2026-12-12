@@ -41,6 +41,31 @@ def port_open(p):
             pass
 
 
+def running_scripts():
+    """返回当前正在运行的 python 进程的命令行（小写），用于判断脚本是否已在跑。"""
+    if os.name == "nt":
+        try:
+            p = subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "Get-CimInstance Win32_Process -Filter \"Name like '%python%'\" | "
+                 "ForEach-Object { $_.CommandLine }"],
+                capture_output=True, text=True, timeout=40, encoding="utf-8", errors="replace")
+            return (p.stdout or "").lower()
+        except Exception:
+            return ""
+    try:
+        p = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, timeout=20)
+        return (p.stdout or "").lower()
+    except Exception:
+        return ""
+
+
+def alive(svc, procs):
+    if svc["script"] in procs:
+        return True
+    return port_open(svc["port"])
+
+
 def spawn(svc):
     os.makedirs(LOGDIR, exist_ok=True)
     env = dict(os.environ)
@@ -58,9 +83,10 @@ def spawn(svc):
 
 def main():
     quiet = "--quiet" in sys.argv
+    procs = running_scripts()
     started = []
     for svc in SERVICES:
-        if port_open(svc["port"]):
+        if alive(svc, procs):
             continue
         try:
             p = spawn(svc)
