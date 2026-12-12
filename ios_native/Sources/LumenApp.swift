@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import UIKit
 
 @main
 struct LumenApp: App {
@@ -55,6 +56,23 @@ final class AppModel: ObservableObject {
     let levelNames = ["轻", "标准", "深度", "极深"]
     private let sessionsURL: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("lumen_sessions.json")
+
+    private var bgTask: UIBackgroundTaskIdentifier = .invalid
+
+    /// 申请后台执行时间，避免 App 切到后台后请求被系统掐断
+    func beginBackground() {
+        endBackground()
+        bgTask = UIApplication.shared.beginBackgroundTask(withName: "lumen.reply") { [weak self] in
+            self?.endBackground()
+        }
+    }
+
+    func endBackground() {
+        if bgTask != .invalid {
+            UIApplication.shared.endBackgroundTask(bgTask)
+            bgTask = .invalid
+        }
+    }
     var levelName: String { levelNames[max(0, min(level, 3))] }
 
     init() {
@@ -157,6 +175,7 @@ final class AppModel: ObservableObject {
         active.messages.append(ChatMessage(role: "assistant", text: ""))
         let replyIndex = active.messages.count - 1
         busy = true
+        beginBackground()
         island("思考中", "\(modelName) · \(levelName)")
         Island.shared.start(status: "思考中", detail: "\(modelName) · \(levelName)",
                             progress: 0.15, step: "已发送", eta: "预计 10 秒")
@@ -166,6 +185,7 @@ final class AppModel: ObservableObject {
             islandIdle()
             Island.shared.end()
             saveSessions()
+            endBackground()
         }
 
         var msgs: [[String: Any]] = [["role": "system", "content": systemPrompt]]
