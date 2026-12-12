@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,11 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const LumenApp());
 
-const _bg = Color(0xFFF2F4F8);
-const _card = Colors.white;
-const _ink = Color(0xFF0B1220);
-const _muted = Color(0xFF7A8296);
-const _line = Color(0xFFE6EAF2);
+const _ink = Color(0xFF0A1220);
+const _muted = Color(0xFF6E7891);
 const _tintA = Color(0xFF5B6BFF);
 const _tintB = Color(0xFF39D8FF);
 const _tintC = Color(0xFFB06BFF);
@@ -67,6 +65,139 @@ const _freeModels = <List<String>>[
   ['SubQ Savant 1.4', 'subq-savant-1.4-free', '免费'],
   ['Flint 1.1', 'flint-v1.1-free', '免费'],
 ];
+
+/* ================= 液态玻璃基础组件 ================= */
+
+class LiquidBackground extends StatelessWidget {
+  final Widget child;
+  const LiquidBackground({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        const Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFF3F5FB), Color(0xFFE9EDF7)],
+              ),
+            ),
+          ),
+        ),
+        Positioned(top: -120, left: -90, child: _Blob(color: Color(0xFFA9B8FF), size: 340, opacity: .55)),
+        Positioned(top: 40, right: -110, child: _Blob(color: Color(0xFF7FE3FF), size: 320, opacity: .45)),
+        Positioned(bottom: -140, left: 40, child: _Blob(color: Color(0xFFD9B8FF), size: 360, opacity: .45)),
+        Positioned(bottom: 60, right: -60, child: _Blob(color: Color(0xFFFFD9B0), size: 260, opacity: .35)),
+        child,
+      ],
+    );
+  }
+}
+
+class _Blob extends StatelessWidget {
+  final Color color;
+  final double size;
+  final double opacity;
+  const _Blob({required this.color, required this.size, required this.opacity});
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ImageFiltered(
+        imageFilter: ui.ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(colors: [color.withOpacity(opacity), color.withOpacity(0)]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 玻璃面板：模糊 + 渐变 + 高光边 + 顶部反光
+class Glass extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final double blur;
+  final double opacity;
+  final EdgeInsets? padding;
+  final EdgeInsets? margin;
+  final double? width;
+  final double? height;
+
+  const Glass({
+    super.key,
+    required this.child,
+    this.radius = 24,
+    this.blur = 22,
+    this.opacity = .55,
+    this.padding,
+    this.margin,
+    this.width,
+    this.height,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      margin: margin,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withOpacity(opacity),
+                  Colors.white.withOpacity(opacity * .55),
+                ],
+              ),
+              border: Border.all(color: Colors.white.withOpacity(.9), width: 1.2),
+              boxShadow: [
+                BoxShadow(color: const Color(0xFF2A3A70).withOpacity(.10), blurRadius: 28, offset: const Offset(0, 12)),
+              ],
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 0, left: 0, right: 0, height: 46,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.white.withOpacity(.55), Colors.white.withOpacity(0)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                child,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/* ================= App ================= */
 
 class LumenApp extends StatefulWidget {
   const LumenApp({super.key});
@@ -127,7 +258,7 @@ class _LumenAppState extends State<LumenApp> {
   @override
   Widget build(BuildContext context) {
     if (!_loaded) {
-      return const MaterialApp(home: Scaffold(backgroundColor: _bg, body: Center(child: CircularProgressIndicator())));
+      return const MaterialApp(home: Scaffold(backgroundColor: Color(0xFFF3F5FB), body: Center(child: CircularProgressIndicator())));
     }
     return MaterialApp(
       title: 'Lumen',
@@ -135,20 +266,17 @@ class _LumenAppState extends State<LumenApp> {
       theme: ThemeData(
         brightness: Brightness.light,
         colorSchemeSeed: _tintA,
-        scaffoldBackgroundColor: _bg,
+        scaffoldBackgroundColor: const Color(0xFFF3F5FB),
         useMaterial3: true,
         fontFamilyFallback: const ['PingFang SC', 'Microsoft YaHei UI'],
-        appBarTheme: const AppBarTheme(
-          backgroundColor: _bg,
-          elevation: 0,
-          foregroundColor: _ink,
-          systemOverlayStyle: SystemUiOverlayStyle.dark,
-        ),
+        appBarTheme: const AppBarTheme(systemOverlayStyle: SystemUiOverlayStyle.dark),
       ),
       home: ChatPage(settings: _s, onSave: _save),
     );
   }
 }
+
+/* ================= 主界面 ================= */
 
 class ChatPage extends StatefulWidget {
   final AppSettings settings;
@@ -179,7 +307,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _orb = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
-    _cur.msgs.add(Msg('ai', '你好，我是 Lumen。可以聊、可以查、也可以让我去干活。'));
+    _cur.msgs.add(Msg('ai', '你好，我是 Lumen。可以聊、可以查，也可以让我去干活。'));
   }
 
   @override
@@ -195,18 +323,16 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) {
         _scroll.animateTo(_scroll.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+            duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
       }
     });
   }
 
-  void _island(String title, String sub) {
-    setState(() {
-      _islandTitle = title;
-      _islandSub = sub;
-      _islandOpen = true;
-    });
-  }
+  void _island(String title, String sub) => setState(() {
+        _islandTitle = title;
+        _islandSub = sub;
+        _islandOpen = true;
+      });
 
   void _islandIdle() => setState(() => _islandOpen = false);
 
@@ -300,37 +426,35 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Scaffold(
       key: _scaffold,
-      backgroundColor: _bg,
+      backgroundColor: const Color(0xFFF3F5FB),
       drawer: _buildDrawer(),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _topBar(),
-            Expanded(child: Stack(children: [_chatList(), if (_islandOpen) _islandWidget()])),
-            _toolbar(),
-            _composer(),
-          ],
+      body: LiquidBackground(
+        child: SafeArea(
+          child: Column(
+            children: [
+              _topBar(),
+              Expanded(child: Stack(children: [_chatList(), if (_islandOpen) _islandWidget()])),
+              _toolbar(),
+              _composer(),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _topBar() {
-    return Container(
+    return Glass(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      decoration: BoxDecoration(
-        color: _card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _line),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(.05), blurRadius: 18, offset: const Offset(0, 6))],
-      ),
+      radius: 22,
+      blur: 18,
+      opacity: .5,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
       child: Row(
         children: [
           IconButton(
             icon: const Icon(Icons.settings_outlined, size: 21, color: _ink),
             onPressed: _openSettings,
-            tooltip: '设置',
           ),
           Expanded(
             child: GestureDetector(
@@ -338,9 +462,9 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('Lumen', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _ink, letterSpacing: .3)),
-                  Text('${s.modelName} · ${s.levelName}',
-                      style: const TextStyle(fontSize: 10.5, color: _muted)),
+                  const Text('Lumen',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _ink, letterSpacing: .4)),
+                  Text('${s.modelName} · ${s.levelName}', style: const TextStyle(fontSize: 10.5, color: _muted)),
                 ],
               ),
             ),
@@ -348,7 +472,6 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
           IconButton(
             icon: const Icon(Icons.menu_rounded, size: 23, color: _ink),
             onPressed: () => _scaffold.currentState?.openDrawer(),
-            tooltip: '菜单',
           ),
         ],
       ),
@@ -366,14 +489,15 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
           decoration: BoxDecoration(
             color: _ink,
             borderRadius: BorderRadius.circular(24),
-            boxShadow: [BoxShadow(color: _tintA.withOpacity(.28), blurRadius: 22)],
+            boxShadow: [BoxShadow(color: _tintA.withOpacity(.3), blurRadius: 24)],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(width: 7, height: 7, decoration: const BoxDecoration(shape: BoxShape.circle, color: _tintB)),
               const SizedBox(width: 8),
-              Text(_islandTitle, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white)),
+              Text(_islandTitle,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Colors.white)),
               const SizedBox(width: 8),
               Text(_islandSub, style: TextStyle(fontSize: 10.5, color: Colors.white.withOpacity(.6))),
             ],
@@ -387,7 +511,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     final msgs = _cur.msgs;
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       itemCount: msgs.length,
       itemBuilder: (_, i) {
         final m = msgs[i];
@@ -396,23 +520,29 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
           alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 5),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
             constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
             decoration: BoxDecoration(
               gradient: isUser ? const LinearGradient(colors: [_tintA, _tintB]) : null,
-              color: isUser ? null : _card,
+              color: isUser ? null : Colors.white.withOpacity(.62),
               borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(18),
-                topRight: const Radius.circular(18),
-                bottomLeft: Radius.circular(isUser ? 18 : 6),
-                bottomRight: Radius.circular(isUser ? 6 : 18),
+                topLeft: const Radius.circular(20),
+                topRight: const Radius.circular(20),
+                bottomLeft: Radius.circular(isUser ? 20 : 7),
+                bottomRight: Radius.circular(isUser ? 7 : 20),
               ),
-              border: isUser ? null : Border.all(color: _line),
-              boxShadow: isUser ? null : [BoxShadow(color: Colors.black.withOpacity(.04), blurRadius: 12, offset: const Offset(0, 4))],
+              border: isUser ? null : Border.all(color: Colors.white.withOpacity(.9), width: 1.1),
+              boxShadow: [
+                BoxShadow(
+                  color: isUser ? _tintA.withOpacity(.25) : const Color(0xFF2A3A70).withOpacity(.07),
+                  blurRadius: isUser ? 18 : 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
             child: Text(
               m.content.isEmpty ? '...' : m.content,
-              style: TextStyle(fontSize: 14.5, height: 1.5, color: isUser ? Colors.white : _ink),
+              style: TextStyle(fontSize: 14.5, height: 1.55, color: isUser ? Colors.white : _ink),
             ),
           ),
         );
@@ -421,23 +551,24 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   }
 
   Widget _toolbar() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+    return Glass(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+      radius: 20,
+      blur: 16,
+      opacity: .45,
+      padding: const EdgeInsets.all(5),
       child: Row(
         children: [
-          Expanded(child: _toggle('深度思考', s.deepThink, (v) { setState(() => s.deepThink = v); widget.onSave(); })),
-          const SizedBox(width: 8),
-          Expanded(child: _toggle('智能搜索', s.smartSearch, (v) { setState(() => s.smartSearch = v); widget.onSave(); })),
-          const SizedBox(width: 8),
-          Expanded(child: _toggle('声音', s.soundOn, (v) { setState(() => s.soundOn = v); widget.onSave(); })),
-          const SizedBox(width: 8),
-          Expanded(child: _action('语音通话', Icons.call_outlined, _openCall)),
+          Expanded(child: _seg('深度思考', s.deepThink, (v) { setState(() => s.deepThink = v); widget.onSave(); })),
+          Expanded(child: _seg('智能搜索', s.smartSearch, (v) { setState(() => s.smartSearch = v); widget.onSave(); })),
+          Expanded(child: _seg('声音', s.soundOn, (v) { setState(() => s.soundOn = v); widget.onSave(); })),
+          Expanded(child: _segAction('语音通话', Icons.call_outlined, _openCall)),
         ],
       ),
     );
   }
 
-  Widget _toggle(String label, bool on, ValueChanged<bool> cb) {
+  Widget _seg(String label, bool on, ValueChanged<bool> cb) {
     return GestureDetector(
       onTap: () => cb(!on),
       child: Container(
@@ -445,34 +576,29 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           gradient: on ? const LinearGradient(colors: [_tintA, _tintB]) : null,
-          color: on ? null : _card,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: on ? Colors.transparent : _line),
+          borderRadius: BorderRadius.circular(15),
         ),
         child: Text(label,
-            maxLines: 1,
-            style: TextStyle(fontSize: 11.5, color: on ? Colors.white : _muted, fontWeight: FontWeight.w500)),
+            style: TextStyle(
+                fontSize: 11.5,
+                color: on ? Colors.white : _muted,
+                fontWeight: on ? FontWeight.w600 : FontWeight.w500)),
       ),
     );
   }
 
-  Widget _action(String label, IconData icon, VoidCallback onTap) {
+  Widget _segAction(String label, IconData icon, VoidCallback onTap) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
         height: 34,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: _card,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: _line),
-        ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, size: 14, color: _tintA),
             const SizedBox(width: 4),
-            Text(label, maxLines: 1, style: const TextStyle(fontSize: 11.5, color: _muted)),
+            Text(label, style: const TextStyle(fontSize: 11.5, color: _muted)),
           ],
         ),
       ),
@@ -480,53 +606,54 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   }
 
   Widget _composer() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
-        decoration: BoxDecoration(
-          color: _card,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: _line),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(.05), blurRadius: 16, offset: const Offset(0, 6))],
-        ),
-        child: Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.attach_file, size: 19, color: _muted),
-              onPressed: () => _input.text = '发送附件',
-            ),
-            Expanded(
-              child: TextField(
-                controller: _input,
-                minLines: 1,
-                maxLines: 4,
-                style: const TextStyle(fontSize: 14.5, color: _ink),
-                decoration: const InputDecoration(
-                  hintText: '发消息...',
-                  hintStyle: TextStyle(color: _muted),
-                  border: InputBorder.none,
-                  isDense: true,
-                ),
-                onSubmitted: (_) => _send(),
+    return Glass(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+      radius: 26,
+      blur: 20,
+      opacity: .5,
+      padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.attach_file, size: 19, color: _muted),
+            onPressed: () => _input.text = '发送附件',
+          ),
+          Expanded(
+            child: TextField(
+              controller: _input,
+              minLines: 1,
+              maxLines: 4,
+              style: const TextStyle(fontSize: 14.5, color: _ink),
+              decoration: const InputDecoration(
+                hintText: '发消息...',
+                hintStyle: TextStyle(color: _muted),
+                border: InputBorder.none,
+                isDense: true,
               ),
+              onSubmitted: (_) => _send(),
             ),
-            IconButton(
-              icon: const Icon(Icons.mic_none, size: 20, color: _muted),
-              onPressed: _voiceInput,
-            ),
-            GestureDetector(
-              onTap: _busy ? null : _send,
-              child: Container(
-                width: 38, height: 38,
-                decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [_tintA, _tintB])),
-                child: _busy
-                    ? const Padding(padding: EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.arrow_upward, size: 18, color: Colors.white),
+          ),
+          IconButton(
+            icon: const Icon(Icons.mic_none, size: 20, color: _muted),
+            onPressed: _voiceInput,
+          ),
+          GestureDetector(
+            onTap: _busy ? null : _send,
+            child: Container(
+              width: 38, height: 38,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(colors: [_tintA, _tintB]),
+                boxShadow: [BoxShadow(color: _tintA.withOpacity(.4), blurRadius: 16, offset: const Offset(0, 6))],
               ),
+              child: _busy
+                  ? const Padding(
+                      padding: EdgeInsets.all(11),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.arrow_upward, size: 18, color: Colors.white),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -540,97 +667,116 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   Widget _buildDrawer() {
     final filtered = _sessions.where((x) => x.title.toLowerCase().contains(_searchText.toLowerCase())).toList();
     return Drawer(
-      backgroundColor: _card,
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
-              child: Row(
-                children: [
-                  const Text('Lumen', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _ink)),
-                  const Spacer(),
-                  IconButton(icon: const Icon(Icons.close, size: 18, color: _muted), onPressed: () => Navigator.of(context).pop()),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: FilledButton.icon(
-                onPressed: () { _newChat(); Navigator.of(context).pop(); },
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('新会话'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _tintA,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: Colors.transparent,
+      child: LiquidBackground(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+                child: Row(
+                  children: [
+                    const Text('Lumen', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _ink)),
+                    const Spacer(),
+                    IconButton(icon: const Icon(Icons.close, size: 18, color: _muted), onPressed: () => Navigator.of(context).pop()),
+                  ],
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-              child: TextField(
-                controller: _search,
-                onChanged: (v) => setState(() => _searchText = v),
-                style: const TextStyle(fontSize: 13, color: _ink),
-                decoration: InputDecoration(
-                  hintText: '搜索对话内容...',
-                  hintStyle: const TextStyle(fontSize: 13, color: _muted),
-                  prefixIcon: const Icon(Icons.search, size: 18, color: _muted),
-                  isDense: true,
-                  filled: true,
-                  fillColor: _bg,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: BorderSide.none),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: GestureDetector(
+                  onTap: () { _newChat(); Navigator.of(context).pop(); },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [_tintA, _tintB]),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [BoxShadow(color: _tintA.withOpacity(.35), blurRadius: 18, offset: const Offset(0, 8))],
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add, size: 18, color: Colors.white),
+                        SizedBox(width: 6),
+                        Text('新会话', style: TextStyle(fontSize: 14, color: Colors.white, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
-              child: Text('最近', style: TextStyle(fontSize: 10.5, color: _muted, letterSpacing: .5)),
-            ),
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                itemCount: filtered.length,
-                itemBuilder: (_, i) {
-                  final chat = filtered[i];
-                  return ListTile(
-                    dense: true,
-                    title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13.5, color: _ink)),
-                    onTap: () {
-                      setState(() {
-                        _sessions.remove(chat);
-                        _sessions.insert(0, chat);
-                      });
-                      Navigator.of(context).pop();
-                    },
-                  );
-                },
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                child: Glass(
+                  radius: 14,
+                  blur: 12,
+                  opacity: .5,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: TextField(
+                    controller: _search,
+                    onChanged: (v) => setState(() => _searchText = v),
+                    style: const TextStyle(fontSize: 13, color: _ink),
+                    decoration: const InputDecoration(
+                      hintText: '搜索对话内容...',
+                      hintStyle: TextStyle(fontSize: 13, color: _muted),
+                      icon: Icon(Icons.search, size: 18, color: _muted),
+                      border: InputBorder.none,
+                      isDense: true,
+                    ),
+                  ),
+                ),
               ),
-            ),
-            const Divider(height: 1, color: _line),
-            ListTile(
-              leading: const CircleAvatar(radius: 16, backgroundColor: _tintA,
-                  child: Text('L', style: TextStyle(fontSize: 13, color: Colors.white))),
-              title: const Text('我的账号', style: TextStyle(fontSize: 13.5, color: _ink)),
-              subtitle: const Text('免费额度 · 剩余 82%', style: TextStyle(fontSize: 11, color: _muted)),
-              onTap: _openStatus,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Row(
-                children: [
-                  Expanded(child: _drawerBtn('设置', Icons.settings_outlined, _openSettings)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _drawerBtn('状态', Icons.info_outline, _openStatus)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _drawerBtn('更多', Icons.more_horiz, _openStatus)),
-                ],
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text('最近', style: TextStyle(fontSize: 10.5, color: _muted, letterSpacing: .5)),
               ),
-            ),
-          ],
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  itemCount: filtered.length,
+                  itemBuilder: (_, i) {
+                    final chat = filtered[i];
+                    return ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.chat_bubble_outline, size: 16, color: _muted),
+                      title: Text(chat.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13.5, color: _ink)),
+                      onTap: () {
+                        setState(() {
+                          _sessions.remove(chat);
+                          _sessions.insert(0, chat);
+                        });
+                        Navigator.of(context).pop();
+                      },
+                    );
+                  },
+                ),
+              ),
+              const Divider(height: 1, color: Color(0x22000000)),
+              ListTile(
+                leading: const CircleAvatar(radius: 16, backgroundColor: _tintA,
+                    child: Text('L', style: TextStyle(fontSize: 13, color: Colors.white))),
+                title: const Text('我的账号', style: TextStyle(fontSize: 13.5, color: _ink)),
+                subtitle: const Text('免费额度 · 剩余 82%', style: TextStyle(fontSize: 11, color: _muted)),
+                onTap: _openStatus,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(child: _drawerBtn('设置', Icons.settings_outlined, _openSettings)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _drawerBtn('状态', Icons.info_outline, _openStatus)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _drawerBtn('更多', Icons.more_horiz, _openStatus)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -639,10 +785,11 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   Widget _drawerBtn(String label, IconData icon, VoidCallback onTap) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        height: 38,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(11), border: Border.all(color: _line)),
+      child: Glass(
+        radius: 12,
+        blur: 10,
+        opacity: .45,
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -658,20 +805,27 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   void _openStatus() {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: _card,
-        title: const Text('当前状态', style: TextStyle(fontSize: 17, color: _ink)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _statRow('运行时长', '3 天 12 小时'),
-            _statRow('今日消耗', '¥ 0.18'),
-            _statRow('累计消耗', '¥ 1.23'),
-            _statRow('Tokens', '128.4K'),
-            _statRow('模型 / 等级', '${s.modelName} · ${s.levelName}'),
-          ],
+      builder: (_) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Glass(
+          radius: 26,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('当前状态', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
+              const SizedBox(height: 10),
+              _statRow('运行时长', '3 天 12 小时'),
+              _statRow('今日消耗', '¥ 0.18'),
+              _statRow('累计消耗', '¥ 1.23'),
+              _statRow('Tokens', '128.4K'),
+              _statRow('模型 / 等级', '${s.modelName} · ${s.levelName}'),
+              const SizedBox(height: 8),
+              TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('知道了')),
+            ],
+          ),
         ),
-        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('知道了'))],
       ),
     );
   }
@@ -699,8 +853,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
         final j = jsonDecode(r.body);
         final data = j['data'];
         if (data is List) {
-          final ids = data.map((e) => e['id'].toString()).toList();
-          setState(() => _fetched = ids);
+          setState(() => _fetched = data.map((e) => e['id'].toString()).toList());
           setSheet(() {});
           return;
         }
@@ -711,114 +864,105 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     }
   }
 
-  void _openCall() {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => CallPage(orb: _orb)));
-  }
-
   void _openModelSheet() {
     _fetched = [];
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          final custom = TextEditingController(text: s.model);
-          final rows = _fetched.isEmpty
-              ? _freeModels
-              : _fetched.map((id) => [id, id, '来自服务器']).toList();
-          return SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * .82),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _Sheet(
+        child: StatefulBuilder(
+          builder: (ctx, setSheet) {
+            final custom = TextEditingController(text: s.model);
+            final rows = _fetched.isEmpty ? _freeModels : _fetched.map((id) => [id, id, '来自服务器']).toList();
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        const Text('模型', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
-                        const Spacer(),
-                        TextButton.icon(
-                          onPressed: () => _fetchModels(setSheet),
-                          icon: const Icon(Icons.refresh, size: 16),
-                          label: const Text('获取可用模型', style: TextStyle(fontSize: 12)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    ...rows.map((m) {
-                      final on = s.model == m[1];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(m[0], style: const TextStyle(fontSize: 14, color: _ink)),
-                        subtitle: Text(m[2], style: const TextStyle(fontSize: 11, color: _muted)),
-                        trailing: Icon(on ? Icons.radio_button_checked : Icons.radio_button_off,
-                            color: on ? _tintA : _muted, size: 18),
-                        onTap: () {
-                          setState(() { s.model = m[1]; s.modelName = m[0]; });
-                          setSheet(() {});
-                          widget.onSave();
-                        },
-                      );
-                    }),
-                    const SizedBox(height: 8),
-                    const Text('手动填写模型 ID', style: TextStyle(fontSize: 12, color: _muted)),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: custom,
-                      style: const TextStyle(fontSize: 13, color: _ink),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        filled: true,
-                        fillColor: _bg,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: () {
-                        setState(() { s.model = custom.text.trim(); s.modelName = custom.text.trim(); });
-                        widget.onSave();
-                        setSheet(() {});
-                      },
-                      child: const Text('使用这个模型'),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text('思考等级', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink)),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: List.generate(4, (i) {
-                        final on = s.level == i;
-                        return Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 3),
-                            child: GestureDetector(
-                              onTap: () { setState(() => s.level = i); setSheet(() {}); widget.onSave(); },
-                              child: Container(
-                                height: 38,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  gradient: on ? const LinearGradient(colors: [_tintA, _tintB]) : null,
-                                  color: on ? null : _bg,
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                                child: Text(const ['轻', '标准', '深度', '极深'][i],
-                                    style: TextStyle(fontSize: 12, color: on ? Colors.white : _muted)),
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
+                    const Text('模型', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () => _fetchModels(setSheet),
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: const Text('获取可用模型', style: TextStyle(fontSize: 12)),
                     ),
                   ],
                 ),
-              ),
-            ),
-          );
-        },
+                ...rows.map((m) {
+                  final on = s.model == m[1];
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(m[0], style: const TextStyle(fontSize: 14, color: _ink)),
+                    subtitle: Text(m[2], style: const TextStyle(fontSize: 11, color: _muted)),
+                    trailing: Icon(on ? Icons.radio_button_checked : Icons.radio_button_off,
+                        color: on ? _tintA : _muted, size: 18),
+                    onTap: () {
+                      setState(() { s.model = m[1]; s.modelName = m[0]; });
+                      setSheet(() {});
+                      widget.onSave();
+                    },
+                  );
+                }),
+                const SizedBox(height: 8),
+                Glass(
+                  radius: 14,
+                  blur: 10,
+                  opacity: .5,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: TextField(
+                    controller: custom,
+                    style: const TextStyle(fontSize: 13, color: _ink),
+                    decoration: const InputDecoration(
+                      hintText: '手动填写模型 ID',
+                      hintStyle: TextStyle(fontSize: 13, color: _muted),
+                      border: InputBorder.none,
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: () {
+                    setState(() { s.model = custom.text.trim(); s.modelName = custom.text.trim(); });
+                    widget.onSave();
+                    setSheet(() {});
+                  },
+                  child: const Text('使用这个模型'),
+                ),
+                const SizedBox(height: 16),
+                const Text('思考等级', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink)),
+                const SizedBox(height: 8),
+                Row(
+                  children: List.generate(4, (i) {
+                    final on = s.level == i;
+                    return Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: GestureDetector(
+                          onTap: () { setState(() => s.level = i); setSheet(() {}); widget.onSave(); },
+                          child: Container(
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              gradient: on ? const LinearGradient(colors: [_tintA, _tintB]) : null,
+                              color: on ? null : Colors.white.withOpacity(.55),
+                              borderRadius: BorderRadius.circular(13),
+                              border: Border.all(color: Colors.white.withOpacity(.9)),
+                            ),
+                            child: Text(const ['轻', '标准', '深度', '极深'][i],
+                                style: TextStyle(fontSize: 12, color: on ? Colors.white : _muted)),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -827,43 +971,40 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _card,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
         final base = TextEditingController(text: s.baseUrl);
         final key = TextEditingController(text: s.apiKey);
         final prompt = TextEditingController(text: s.systemPrompt);
-        return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('设置', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
-                  const SizedBox(height: 10),
-                  _field('API Base URL', base),
-                  _field('API Key', key, obscure: true),
-                  _field('系统提示词', prompt, lines: 3),
-                  const SizedBox(height: 6),
-                  FilledButton(
-                    onPressed: () {
-                      setState(() {
-                        s.baseUrl = base.text.trim();
-                        s.apiKey = key.text.trim();
-                        s.systemPrompt = prompt.text;
-                      });
-                      widget.onSave();
-                      Navigator.of(ctx).pop();
-                    },
-                    child: const Text('保存'),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text('提示：连 free DSH 中转时，Base URL 填 http://电脑IP:18898，Key 填 forwardLanKey。',
-                      style: TextStyle(fontSize: 11.5, color: _muted, height: 1.5)),
-                ],
-              ),
+        return _Sheet(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('设置', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
+                const SizedBox(height: 10),
+                _field('API Base URL', base),
+                _field('API Key', key, obscure: true),
+                _field('系统提示词', prompt, lines: 3),
+                const SizedBox(height: 6),
+                FilledButton(
+                  onPressed: () {
+                    setState(() {
+                      s.baseUrl = base.text.trim();
+                      s.apiKey = key.text.trim();
+                      s.systemPrompt = prompt.text;
+                    });
+                    widget.onSave();
+                    Navigator.of(ctx).pop();
+                  },
+                  child: const Text('保存'),
+                ),
+                const SizedBox(height: 10),
+                const Text('连 free DSH 中转：Base URL 填 http://电脑IP:18898，Key 填 forwardLanKey，然后点模型里的「获取可用模型」。',
+                    style: TextStyle(fontSize: 11.5, color: _muted, height: 1.5)),
+              ],
             ),
           ),
         );
@@ -884,8 +1025,39 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
           labelText: label,
           labelStyle: const TextStyle(fontSize: 12, color: _muted),
           filled: true,
-          fillColor: _bg,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+          fillColor: Colors.white.withOpacity(.6),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: Colors.white.withOpacity(.9)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openCall() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => CallPage(orb: _orb)));
+  }
+}
+
+/// 底部弹出面板统一玻璃样式
+class _Sheet extends StatelessWidget {
+  final Widget child;
+  const _Sheet({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Container(
+        margin: const EdgeInsets.all(10),
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .82),
+        child: Glass(
+          radius: 28,
+          blur: 26,
+          opacity: .62,
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+          child: SingleChildScrollView(child: child),
         ),
       ),
     );
@@ -922,57 +1094,59 @@ class _CallPageState extends State<CallPage> {
     final mm = (_sec ~/ 60).toString().padLeft(2, '0');
     final ss = (_sec % 60).toString().padLeft(2, '0');
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F4F8),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedBuilder(
-              animation: widget.orb,
-              builder: (_, __) => Transform.rotate(
-                angle: widget.orb.value * 2 * math.pi,
-                child: Container(
-                  width: 110, height: 110,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: SweepGradient(colors: [_tintA, _tintB, _tintC, _tintA]),
-                    boxShadow: [BoxShadow(color: Color(0x665B6BFF), blurRadius: 44, spreadRadius: 2)],
+      body: LiquidBackground(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedBuilder(
+                animation: widget.orb,
+                builder: (_, __) => Transform.rotate(
+                  angle: widget.orb.value * 2 * math.pi,
+                  child: Container(
+                    width: 112, height: 112,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: SweepGradient(colors: [_tintA, _tintB, _tintC, _tintA]),
+                      boxShadow: [BoxShadow(color: Color(0x555B6BFF), blurRadius: 48, spreadRadius: 2)],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 26),
-            const Text('Lumen', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: _ink)),
-            const SizedBox(height: 6),
-            Text('正在通话 · $mm:$ss', style: const TextStyle(fontSize: 12, color: _muted)),
-            const SizedBox(height: 26),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _roundBtn(Icons.mic, _mute, () => setState(() => _mute = !_mute)),
-                const SizedBox(width: 20),
-                _roundBtn(Icons.call_end, false, () => Navigator.of(context).pop(), red: true),
-                const SizedBox(width: 20),
-                _roundBtn(Icons.volume_up, _speaker, () => setState(() => _speaker = !_speaker)),
-              ],
-            ),
-          ],
+              const SizedBox(height: 28),
+              const Text('Lumen', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: _ink)),
+              const SizedBox(height: 6),
+              Text('正在通话 · $mm:$ss', style: const TextStyle(fontSize: 12, color: _muted)),
+              const SizedBox(height: 28),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _round(Icons.mic, _mute, () => setState(() => _mute = !_mute)),
+                  const SizedBox(width: 18),
+                  _round(Icons.call_end, false, () => Navigator.of(context).pop(), red: true),
+                  const SizedBox(width: 18),
+                  _round(Icons.volume_up, _speaker, () => setState(() => _speaker = !_speaker)),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _roundBtn(IconData icon, bool on, VoidCallback onTap, {bool red = false}) {
+  Widget _round(IconData icon, bool on, VoidCallback onTap, {bool red = false}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 56, height: 56,
+        width: 58, height: 58,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: red ? const Color(0xFFFF3B30) : (on ? const Color(0xFFB9C2FF) : Colors.white),
-          border: Border.all(color: const Color(0xFFE6EAF2)),
+          color: red ? const Color(0xFFFF3B30) : Colors.white.withOpacity(on ? .95 : .62),
+          border: Border.all(color: Colors.white, width: 1.2),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(.10), blurRadius: 16, offset: const Offset(0, 8))],
         ),
-        child: Icon(icon, color: red ? Colors.white : _ink, size: 22),
+        child: Icon(icon, color: red ? Colors.white : _ink, size: 23),
       ),
     );
   }
