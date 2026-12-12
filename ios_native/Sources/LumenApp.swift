@@ -151,12 +151,14 @@ final class AppModel: ObservableObject {
     }
 
     func newChat() {
+        guard !busy else { return }
         sessions.insert(ChatSession(title: "新会话"), at: 0)
         islandIdle()
         saveSessions()
     }
 
     func select(_ session: ChatSession) {
+        guard !busy else { return }
         guard let i = sessions.firstIndex(where: { $0.id == session.id }) else { return }
         let s = sessions.remove(at: i)
         sessions.insert(s, at: 0)
@@ -164,6 +166,7 @@ final class AppModel: ObservableObject {
     }
 
     func send(_ text: String, image: Data?) async {
+        guard !busy else { return }
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let userText = body.isEmpty ? "看看这张图" : body
 
