@@ -9,8 +9,13 @@ import time
 import socket
 import subprocess
 
-PY = sys.executable
+PY = os.path.splitext(sys.executable)[0] + ".exe"
+# 有 pythonw 就用它，保证子进程完全无窗口
+_pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+if os.name == "nt" and os.path.exists(_pyw):
+    PY = _pyw
 HERE = os.path.dirname(os.path.abspath(__file__))
+CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 LOGDIR = os.environ.get("LUMEN_LOG", r"C:\Users\HUAWEI\LumenAgent\logs")
 LLM_BASE = os.environ.get("LLM_BASE", "http://127.0.0.1:18899")
 LLM_KEY = os.environ.get("LLM_KEY", "ofm-O5o4Cz-7-sQHGFgadzx0afQGBekd3N7O")
@@ -49,7 +54,8 @@ def running_scripts():
                 ["powershell", "-NoProfile", "-Command",
                  "Get-CimInstance Win32_Process -Filter \"Name like '%python%'\" | "
                  "ForEach-Object { $_.CommandLine }"],
-                capture_output=True, text=True, timeout=40, encoding="utf-8", errors="replace")
+                capture_output=True, text=True, timeout=40, encoding="utf-8", errors="replace",
+                creationflags=CREATE_NO_WINDOW)
             return (p.stdout or "").lower()
         except Exception:
             return ""
