@@ -120,7 +120,8 @@ final class AppModel: ObservableObject {
         let replyIndex = active.messages.count - 1
         busy = true
         island("思考中", "\(modelName) · \(levelName)")
-        Island.shared.start(status: "思考中", detail: "\(modelName) · \(levelName)")
+        Island.shared.start(status: "思考中", detail: "\(modelName) · \(levelName)",
+                            progress: 0.15, step: "已发送", eta: "预计 10 秒")
 
         defer {
             busy = false
@@ -176,12 +177,29 @@ final class AppModel: ObservableObject {
                       let piece = delta["content"] as? String,
                       !piece.isEmpty else { continue }
                 if replyIndex < active.messages.count {
+                    if active.messages[replyIndex].text.isEmpty {
+                        Island.shared.update(status: "回答中", detail: modelName,
+                                             progress: 0.6, step: "接收回答", eta: "即将完成")
+                    }
                     active.messages[replyIndex].text += piece
                 }
             }
         } catch {
+            let ns = error as NSError
+            let hint: String
+            switch ns.code {
+            case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
+                hint = "网络连接失败：确认手机和电脑在同一个 Wi-Fi，且电脑上的中转在运行。"
+            case NSURLErrorTimedOut:
+                hint = "请求超时：免费模型可能被限流，换成 subq-savant-1.4-free 或稍后再试。"
+            case NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost:
+                hint = "连不上服务器：检查 Base URL、端口，以及电脑防火墙是否放行。"
+            default:
+                hint = error.localizedDescription
+            }
             if replyIndex < active.messages.count {
-                active.messages[replyIndex].text += "\n[错误] \(error.localizedDescription)"
+                let cur = active.messages[replyIndex].text
+                active.messages[replyIndex].text = cur.isEmpty ? "[错误] \(hint)" : cur + "\n[错误] \(hint)"
             }
         }
     }
