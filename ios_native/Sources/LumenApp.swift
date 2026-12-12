@@ -14,15 +14,15 @@ struct LumenApp: App {
     }
 }
 
-struct ChatMessage: Identifiable, Equatable {
-    let id = UUID()
+struct ChatMessage: Identifiable, Equatable, Codable {
+    var id = UUID()
     var role: String        // "user" / "assistant"
     var text: String
     var image: Data?
 }
 
-struct ChatSession: Identifiable {
-    let id = UUID()
+struct ChatSession: Identifiable, Codable {
+    var id = UUID()
     var title: String
     var messages: [ChatMessage] = []
 }
@@ -53,6 +53,8 @@ final class AppModel: ObservableObject {
     @Published var islandSub = "等待指令"
 
     let levelNames = ["轻", "标准", "深度", "极深"]
+    private let sessionsURL: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("lumen_sessions.json")
     var levelName: String { levelNames[max(0, min(level, 3))] }
 
     init() {
@@ -71,6 +73,23 @@ final class AppModel: ObservableObject {
         fallbackKey = d.string(forKey: "fallbackKey") ?? ""
         fallbackModel = d.string(forKey: "fallbackModel") ?? "deepseek-chat"
         fallbackName = d.string(forKey: "fallbackName") ?? "DeepSeek V3"
+
+        sessions = loadSessions()
+    }
+
+    private func loadSessions() -> [ChatSession] {
+        guard let data = try? Data(contentsOf: sessionsURL),
+              let list = try? JSONDecoder().decode([ChatSession].self, from: data),
+              !list.isEmpty else {
+            return [ChatSession(title: "新会话")]
+        }
+        return list
+    }
+
+    func saveSessions() {
+        if let data = try? JSONEncoder().encode(sessions) {
+            try? data.write(to: sessionsURL, options: .atomic)
+        }
     }
 
     private func store() {
@@ -116,12 +135,14 @@ final class AppModel: ObservableObject {
     func newChat() {
         sessions.insert(ChatSession(title: "新会话"), at: 0)
         islandIdle()
+        saveSessions()
     }
 
     func select(_ session: ChatSession) {
         guard let i = sessions.firstIndex(where: { $0.id == session.id }) else { return }
         let s = sessions.remove(at: i)
         sessions.insert(s, at: 0)
+        saveSessions()
     }
 
     func send(_ text: String, image: Data?) async {
@@ -144,6 +165,7 @@ final class AppModel: ObservableObject {
             busy = false
             islandIdle()
             Island.shared.end()
+            saveSessions()
         }
 
         var msgs: [[String: Any]] = [["role": "system", "content": systemPrompt]]
