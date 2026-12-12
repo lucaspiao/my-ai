@@ -15,6 +15,10 @@ import subprocess
 import urllib.request
 
 PY = sys.executable
+_pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+if os.name == "nt" and os.path.exists(_pyw):
+    PY = _pyw  # 无窗口
+CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUNDLE = os.environ.get("WDA_BUNDLE", "com.facebook.WebDriverAgentRunner.xctrunner")
 IPA = os.path.join(HERE, "WebDriverAgentRunner.ipa")
@@ -42,7 +46,7 @@ def popen_log(name, args, env=None):
     if env:
         e.update(env)
     e["PYTHONIOENCODING"] = "utf-8"
-    flags = 0x00000200 if os.name == "nt" else 0  # CREATE_NEW_PROCESS_GROUP
+    flags = CREATE_NO_WINDOW | (0x00000008 | 0x00000200 if os.name == "nt" else 0)
     return subprocess.Popen([PY, "-m"] + args, cwd=HERE, env=e, stdout=f,
                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                             creationflags=flags)
@@ -51,7 +55,8 @@ def popen_log(name, args, env=None):
 def run(args, timeout=90):
     try:
         p = subprocess.run([PY, "-m"] + args, capture_output=True, text=True, timeout=timeout,
-                           encoding="utf-8", errors="replace")
+                           encoding="utf-8", errors="replace",
+                           creationflags=CREATE_NO_WINDOW)
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except subprocess.TimeoutExpired:
         return -1, "timeout"
