@@ -205,10 +205,24 @@ final class AppModel: ObservableObject {
         }
 
         var configs: [(String, String, String, String)] = []
-        if !apiKey.trimmingCharacters(in: .whitespaces).isEmpty {
+        let hasPrimary = !apiKey.trimmingCharacters(in: .whitespaces).isEmpty
+        let hasFallback = autoFallback && !fallbackKey.trimmingCharacters(in: .whitespaces).isEmpty
+
+        var primaryAlive = hasPrimary
+        if hasPrimary && hasFallback && isLocalBase(trimmedBase) {
+            // 本机地址：2 秒探活，电脑关机时直接走云端，避免等 3 分钟超时
+            primaryAlive = await probe(base: trimmedBase, key: apiKey)
+            if !primaryAlive {
+                island("本机离线", "已切云端")
+                Island.shared.update(status: "本机离线", detail: fallbackName,
+                                     progress: 0.25, step: "切换云端", eta: "预计 10 秒")
+            }
+        }
+
+        if primaryAlive {
             configs.append((trimmedBase, apiKey, model, modelName))
         }
-        if autoFallback && !fallbackKey.trimmingCharacters(in: .whitespaces).isEmpty {
+        if hasFallback {
             configs.append((fallbackBase, fallbackKey, fallbackModel, fallbackName))
         }
         if configs.isEmpty {
@@ -307,10 +321,14 @@ final class AppModel: ObservableObject {
 
     func chatOnce(_ text: String) async -> String {
         var order: [(String, String, String)] = []
-        if !apiKey.trimmingCharacters(in: .whitespaces).isEmpty { order.append((trimmedBase, apiKey, model)) }
-        if autoFallback && !fallbackKey.trimmingCharacters(in: .whitespaces).isEmpty {
-            order.append((fallbackBase, fallbackKey, fallbackModel))
+        let hasPrimary = !apiKey.trimmingCharacters(in: .whitespaces).isEmpty
+        let hasFallback = autoFallback && !fallbackKey.trimmingCharacters(in: .whitespaces).isEmpty
+        var primaryAlive = hasPrimary
+        if hasPrimary && hasFallback && isLocalBase(trimmedBase) {
+            primaryAlive = await probe(base: trimmedBase, key: apiKey)
         }
+        if primaryAlive { order.append((trimmedBase, apiKey, model)) }
+        if hasFallback { order.append((fallbackBase, fallbackKey, fallbackModel)) }
         for cfg in order {
             if let r = await chatOnceWith(base: cfg.0, key: cfg.1, model: cfg.2, text: text) { return r }
         }
@@ -346,6 +364,25 @@ final class AppModel: ObservableObject {
             return nil
         } catch {
             return nil
+        }
+    }
+
+    private func isLocalBase(_ s: String) -> Bool {
+        let b = s.lowercased()
+        return b.contains("127.0.0.1") || b.contains("localhost") || b.contains("192.168.")
+            || b.contains("10.") || b.contains("172.16.") || b.contains("172.17.")
+    }
+
+    private func probe(base: String, key: String) async -> Bool {
+        guard let url = URL(string: base + "/v1/models") else { return false }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 2.5
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        do {
+            let (_, response) = try await URLSession.shared.data(for: req)
+            return (response as? HTTPURLResponse)?.statusCode == 200
+        } catch {
+            return false
         }
     }
 
