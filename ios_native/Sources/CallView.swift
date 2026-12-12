@@ -16,6 +16,7 @@ final class VoiceEngine: NSObject, ObservableObject {
     private let engine = AVAudioEngine()
     private let synth = AVSpeechSynthesizer()
     private var muted = false
+    private var tapInstalled = false
 
     func requestAuth() {
         SFSpeechRecognizer.requestAuthorization { st in
@@ -48,6 +49,7 @@ final class VoiceEngine: NSObject, ObservableObject {
             input.installTap(onBus: 0, bufferSize: 1024, format: format) { buf, _ in
                 req.append(buf)
             }
+            tapInstalled = true
             engine.prepare()
             try engine.start()
 
@@ -73,7 +75,10 @@ final class VoiceEngine: NSObject, ObservableObject {
 
     func stopListening() {
         engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        if tapInstalled {
+            engine.inputNode.removeTap(onBus: 0)
+            tapInstalled = false
+        }
         request?.endAudio()
         task?.cancel()
         request = nil
