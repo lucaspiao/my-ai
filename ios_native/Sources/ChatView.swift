@@ -537,6 +537,15 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Button("一键：使用免费中转（本机 18898）") {
+                        m.baseUrl = "http://192.168.18.133:18898"
+                        m.model = "subq-savant-1.4-free"
+                        m.modelName = "SubQ Savant 1.4"
+                    }
+                } footer: {
+                    Text("会自动填好地址和模型，Key 填 forwardLanKey。")
+                }
                 Section("连接") {
                     TextField("API Base URL", text: $m.baseUrl)
                         .textInputAutocapitalization(.never)
