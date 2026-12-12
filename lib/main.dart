@@ -711,6 +711,10 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     }
   }
 
+  void _openCall() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => CallPage(orb: _orb)));
+  }
+
   void _openModelSheet() {
     _fetched = [];
     showModalBottomSheet(
