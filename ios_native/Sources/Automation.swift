@@ -288,7 +288,8 @@ struct AutomationSheet: View {
     // MARK: 任务
 
     private func startTask() async {
-        guard online else { await check(); if !online { return } }
+        if !online { await check() }
+        guard online else { taskStatus = "电脑桥接离线"; return }
         taskId = nil
         steps = []
         taskStatus = "提交中…"
