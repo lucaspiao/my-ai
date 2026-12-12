@@ -1,0 +1,40 @@
+name: Build WebDriverAgent
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Clone WebDriverAgent
+        run: git clone --depth 1 https://github.com/appium/WebDriverAgent.git wda
+
+      - name: Build WebDriverAgentRunner
+        run: |
+          cd wda
+          xcodebuild -project WebDriverAgent.xcodeproj \
+            -scheme WebDriverAgentRunner \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p out/Payload
+          ls wda/build/Build/Products/Release-iphoneos/
+          cp -R wda/build/Build/Products/Release-iphoneos/WebDriverAgentRunner-Runner.app out/Payload/
+          cd out
+          zip -qr WebDriverAgentRunner.ipa Payload
+          ls -lh WebDriverAgentRunner.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebDriverAgent-ipa
+          path: out/WebDriverAgentRunner.ipa
