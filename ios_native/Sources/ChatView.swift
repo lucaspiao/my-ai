@@ -301,7 +301,7 @@ struct ChatView: View {
                 .foregroundStyle(Color(hex: 0x0A1220))
                 .padding(.vertical, 8)
 
-            Button { } label: {
+            Button { showCall = true } label: {
                 Image(systemName: "mic").font(.system(size: 18))
                     .foregroundStyle(Color(hex: 0x6E7891))
                     .frame(width: 34, height: 38)
