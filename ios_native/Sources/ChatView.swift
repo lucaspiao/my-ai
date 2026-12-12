@@ -2,7 +2,7 @@ import SwiftUI
 import PhotosUI
 
 enum SheetKind: String, Identifiable {
-    case model, settings, status
+    case model, settings, status, automation
     var id: String { rawValue }
 }
 
@@ -94,6 +94,7 @@ struct ChatView: View {
             case .model: ModelSheet().environmentObject(m).presentationDragIndicator(.visible)
             case .settings: SettingsSheet().environmentObject(m).presentationDragIndicator(.visible)
             case .status: StatusSheet().environmentObject(m).presentationDragIndicator(.visible)
+            case .automation: AutomationSheet().environmentObject(m).presentationDragIndicator(.visible)
             }
         }
         .fullScreenCover(isPresented: $showCall) {
@@ -417,6 +418,22 @@ struct ChatView: View {
                 }
                 Spacer()
             }
+
+            Button {
+                withAnimation { showDrawer = false }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { sheet = .automation }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "hand.tap.fill").font(.system(size: 13))
+                    Text("手机自动化").font(.system(size: 12.5, weight: .semibold))
+                    Spacer()
+                    Text("Poki").font(.system(size: 10)).opacity(0.6)
+                }
+                .foregroundStyle(Color(hex: 0x33405C))
+                .padding(.horizontal, 12).frame(height: 38)
+                .background(Color.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
 
             HStack(spacing: 8) {
                 drawerBtn("设置", "gearshape") { sheet = .settings }
