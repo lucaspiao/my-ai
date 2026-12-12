@@ -539,13 +539,28 @@ struct SettingsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Button("一键：使用免费中转（本机 18898）") {
+                    Button("本机中转（电脑要开着）") {
                         m.baseUrl = "http://192.168.18.133:18898"
                         m.model = "subq-savant-1.4-free"
                         m.modelName = "SubQ Savant 1.4"
                     }
+                    Button("DeepSeek 官方（电脑可关）") {
+                        m.baseUrl = "https://api.deepseek.com"
+                        m.model = "deepseek-chat"
+                        m.modelName = "DeepSeek V3"
+                    }
+                    Button("OpenRouter 免费模型（电脑可关）") {
+                        m.baseUrl = "https://openrouter.ai/api/v1"
+                        m.model = "deepseek/deepseek-r1:free"
+                        m.modelName = "DeepSeek R1 (free)"
+                    }
+                    Button("Google Gemini 免费额度（电脑可关）") {
+                        m.baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai"
+                        m.model = "gemini-2.0-flash"
+                        m.modelName = "Gemini 2.0 Flash"
+                    }
                 } footer: {
-                    Text("会自动填好地址和模型，Key 填 forwardLanKey。")
+                    Text("电脑关着也能用的，只有下面三个云端选项（各需要自己的 API Key）。本机中转必须电脑开着并运行 DSH。")
                 }
                 Section("连接") {
                     TextField("API Base URL", text: $m.baseUrl)
