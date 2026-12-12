@@ -149,12 +149,10 @@ class _ChatPageState extends State<ChatPage> {
 
     try {
       final client = http.Client();
-      final req = http.Request('POST', url)
-        ..headers = {
-          'Authorization': 'Bearer ${widget.settings.apiKey}',
-          'Content-Type': 'application/json',
-        }
-        ..body = jsonEncode(body);
+      final req = http.Request('POST', url);
+      req.headers['Authorization'] = 'Bearer ${widget.settings.apiKey}';
+      req.headers['Content-Type'] = 'application/json';
+      req.body = jsonEncode(body);
       final resp = await client.send(req).timeout(const Duration(seconds: 120));
 
       if (resp.statusCode != 200) {
