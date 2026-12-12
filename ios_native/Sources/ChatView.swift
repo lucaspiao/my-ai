@@ -533,6 +533,7 @@ struct ModelSheet: View {
 struct SettingsSheet: View {
     @EnvironmentObject var m: AppModel
     @Environment(\.dismiss) var dismiss
+    @State private var testResult = ""
 
     var body: some View {
         NavigationStack {
@@ -552,6 +553,14 @@ struct SettingsSheet: View {
                         .autocorrectionDisabled()
                     SecureField("API Key", text: $m.apiKey)
                 }
+                Section("连接自检") {
+                    Button("测试连接") {
+                        Task { await testConnection() }
+                    }
+                    if !testResult.isEmpty {
+                        Text(testResult).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 Section("人格") {
                     TextEditor(text: $m.systemPrompt)
                         .frame(minHeight: 90)
@@ -569,6 +578,31 @@ struct SettingsSheet: View {
                     Button("完成") { dismiss() }
                 }
             }
+        }
+    }
+
+    private func testConnection() async {
+        guard let url = URL(string: m.trimmedBase + "/v1/models") else {
+            testResult = "地址无效"
+            return
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 10
+        req.setValue("Bearer \(m.apiKey)", forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: req)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 200 {
+                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                let n = (obj?["data"] as? [[String: Any]])?.count ?? 0
+                testResult = "✅ 连接成功，服务器报告 \(n) 个模型"
+            } else if code == 401 {
+                testResult = "❌ 401：Key 不对"
+            } else {
+                testResult = "⚠️ 返回 HTTP \(code)"
+            }
+        } catch {
+            testResult = "❌ 连接失败：\(error.localizedDescription)"
         }
     }
 }
