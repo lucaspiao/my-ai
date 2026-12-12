@@ -164,7 +164,6 @@ final class AppModel: ObservableObject {
     }
 
     func send(_ text: String, image: Data?) async {
-        guard !apiKey.trimmingCharacters(in: .whitespaces).isEmpty || (autoFallback && !fallbackKey.isEmpty) else { return }
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let userText = body.isEmpty ? "看看这张图" : body
 
@@ -226,7 +225,9 @@ final class AppModel: ObservableObject {
             configs.append((fallbackBase, fallbackKey, fallbackModel, fallbackName))
         }
         if configs.isEmpty {
-            setError(replyIndex, URLError(.badURL))
+            if replyIndex < active.messages.count {
+                active.messages[replyIndex].text = "请先在设置里填 API Key，或配置一个云端备用。"
+            }
             return
         }
 
