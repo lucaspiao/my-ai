@@ -20,13 +20,17 @@ jobs:
           flutter create --platforms=ios --org com.example --project-name myai .
           flutter pub get
 
-      - name: Allow local HTTP (self-hosted relay)
+      - name: Patch Info.plist (ATS + permissions)
         run: |
           /usr/bin/python3 - <<'PY'
           import plistlib, pathlib
           p = pathlib.Path('ios/Runner/Info.plist')
           d = plistlib.loads(p.read_bytes())
           d['NSAppTransportSecurity'] = {'NSAllowsArbitraryLoads': True}
+          d['NSPhotoLibraryUsageDescription'] = 'Choose an image to send to the AI'
+          d['NSCameraUsageDescription'] = 'Take a photo to send to the AI'
+          d['NSMicrophoneUsageDescription'] = 'Voice call needs the microphone'
+          d['NSSpeechRecognitionUsageDescription'] = 'Voice call needs speech recognition'
           p.write_bytes(plistlib.dumps(d))
           PY
 
