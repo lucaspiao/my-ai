@@ -576,6 +576,16 @@ struct SettingsSheet: View {
                         Text(testResult).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                Section {
+                    Toggle("本机失败时自动切云端", isOn: $m.autoFallback)
+                    TextField("备用 Base URL", text: $m.fallbackBase)
+                    SecureField("备用 Key", text: $m.fallbackKey)
+                    TextField("备用模型 ID", text: $m.fallbackModel)
+                } header: {
+                    Text("云端备用")
+                } footer: {
+                    Text("电脑关机时，App 会自动改用这里的云端接口。建议填 DeepSeek 官方：https://api.deepseek.com + deepseek-chat。")
+                }
                 Section("人格") {
                     TextEditor(text: $m.systemPrompt)
                         .frame(minHeight: 90)
