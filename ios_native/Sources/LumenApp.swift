@@ -1,0 +1,247 @@
+import SwiftUI
+import Foundation
+
+@main
+struct LumenApp: App {
+    @StateObject private var model = AppModel()
+
+    var body: some Scene {
+        WindowGroup {
+            ChatView()
+                .environmentObject(model)
+                .preferredColorScheme(.light)
+        }
+    }
+}
+
+struct ChatMessage: Identifiable, Equatable {
+    let id = UUID()
+    var role: String        // "user" / "assistant"
+    var text: String
+    var image: Data?
+}
+
+struct ChatSession: Identifiable {
+    let id = UUID()
+    var title: String
+    var messages: [ChatMessage] = []
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var baseUrl: String { didSet { store() } }
+    @Published var apiKey: String { didSet { store() } }
+    @Published var model: String { didSet { store() } }
+    @Published var modelName: String { didSet { store() } }
+    @Published var level: Int { didSet { store() } }
+    @Published var systemPrompt: String { didSet { store() } }
+    @Published var deepThink: Bool { didSet { store() } }
+    @Published var smartSearch: Bool { didSet { store() } }
+    @Published var soundOn: Bool { didSet { store() } }
+
+    @Published var sessions: [ChatSession] = [ChatSession(title: "新会话")]
+    @Published var busy = false
+    @Published var islandOpen = false
+    @Published var islandTitle = "空闲"
+    @Published var islandSub = "等待指令"
+
+    let levelNames = ["轻", "标准", "深度", "极深"]
+    var levelName: String { levelNames[max(0, min(level, 3))] }
+
+    init() {
+        let d = UserDefaults.standard
+        baseUrl = d.string(forKey: "baseUrl") ?? "https://api.deepseek.com"
+        apiKey = d.string(forKey: "apiKey") ?? ""
+        model = d.string(forKey: "model") ?? "deepseek-chat"
+        modelName = d.string(forKey: "modelName") ?? "DeepSeek V3"
+        level = (d.object(forKey: "level") as? Int) ?? 1
+        systemPrompt = d.string(forKey: "systemPrompt") ?? "你是 Lumen，我的全能 AI 助手，中文回答，简洁直接。"
+        deepThink = (d.object(forKey: "deepThink") as? Bool) ?? true
+        smartSearch = (d.object(forKey: "smartSearch") as? Bool) ?? false
+        soundOn = (d.object(forKey: "soundOn") as? Bool) ?? false
+    }
+
+    private func store() {
+        let d = UserDefaults.standard
+        d.set(baseUrl, forKey: "baseUrl")
+        d.set(apiKey, forKey: "apiKey")
+        d.set(model, forKey: "model")
+        d.set(modelName, forKey: "modelName")
+        d.set(level, forKey: "level")
+        d.set(systemPrompt, forKey: "systemPrompt")
+        d.set(deepThink, forKey: "deepThink")
+        d.set(smartSearch, forKey: "smartSearch")
+        d.set(soundOn, forKey: "soundOn")
+    }
+
+    var active: ChatSession {
+        get { sessions[0] }
+        set { sessions[0] = newValue }
+    }
+
+    var trimmedBase: String {
+        var b = baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        while b.hasSuffix("/") { b.removeLast() }
+        return b
+    }
+
+    func island(_ title: String, _ sub: String) {
+        islandTitle = title
+        islandSub = sub
+        islandOpen = true
+    }
+
+    func islandIdle() {
+        islandOpen = false
+        islandTitle = "空闲"
+    }
+
+    func newChat() {
+        sessions.insert(ChatSession(title: "新会话"), at: 0)
+        islandIdle()
+    }
+
+    func select(_ session: ChatSession) {
+        guard let i = sessions.firstIndex(where: { $0.id == session.id }) else { return }
+        let s = sessions.remove(at: i)
+        sessions.insert(s, at: 0)
+    }
+
+    func send(_ text: String, image: Data?) async {
+        guard !apiKey.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let userText = body.isEmpty ? "看看这张图" : body
+
+        active.messages.append(ChatMessage(role: "user", text: userText, image: image))
+        if active.title == "新会话" {
+            active.title = userText.count > 12 ? String(userText.prefix(12)) : userText
+        }
+        active.messages.append(ChatMessage(role: "assistant", text: ""))
+        let replyIndex = active.messages.count - 1
+        busy = true
+        island("思考中", "\(modelName) · \(levelName)")
+
+        defer {
+            busy = false
+            islandIdle()
+        }
+
+        var msgs: [[String: Any]] = [["role": "system", "content": systemPrompt]]
+        for m in active.messages where !(m.text.isEmpty && m.image == nil) {
+            let role = m.role == "assistant" ? "assistant" : "user"
+            if let img = m.image {
+                msgs.append([
+                    "role": role,
+                    "content": [
+                        ["type": "text", "text": m.text],
+                        ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(img.base64EncodedString())"]],
+                    ],
+                ])
+            } else {
+                msgs.append(["role": role, "content": m.text])
+            }
+        }
+
+        guard let url = URL(string: trimmedBase + "/chat/completions") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 180
+        req.setValue("Bearer \(apiKey.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = ["model": model, "stream": true, "messages": msgs]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        req.httpBody = data
+
+        do {
+            let (bytes, response) = try await URLSession.shared.bytes(for: req)
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                var err = ""
+                for try await line in bytes.lines { err += line }
+                if replyIndex < active.messages.count {
+                    active.messages[replyIndex].text = "请求失败(\(http.statusCode))：\(err.prefix(600))"
+                }
+                return
+            }
+            for try await line in bytes.lines {
+                guard line.hasPrefix("data:") else { continue }
+                let chunk = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                if chunk == "[DONE]" { break }
+                guard let cd = chunk.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: cd) as? [String: Any],
+                      let choices = obj["choices"] as? [[String: Any]],
+                      let first = choices.first,
+                      let delta = first["delta"] as? [String: Any],
+                      let piece = delta["content"] as? String,
+                      !piece.isEmpty else { continue }
+                if replyIndex < active.messages.count {
+                    active.messages[replyIndex].text += piece
+                }
+            }
+        } catch {
+            if replyIndex < active.messages.count {
+                active.messages[replyIndex].text += "\n[错误] \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func chatOnce(_ text: String) async -> String {
+        guard let url = URL(string: trimmedBase + "/chat/completions") else { return "地址无效" }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 60
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = [
+            "model": model,
+            "messages": [
+                ["role": "system", "content": systemPrompt],
+                ["role": "user", "content": text],
+            ],
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return "请求构造失败" }
+        req.httpBody = data
+        do {
+            let (respData, response) = try await URLSession.shared.data(for: req)
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                return "请求失败(\(http.statusCode))"
+            }
+            if let obj = try? JSONSerialization.jsonObject(with: respData) as? [String: Any],
+               let choices = obj["choices"] as? [[String: Any]],
+               let first = choices.first,
+               let msg = first["message"] as? [String: Any],
+               let content = msg["content"] as? String {
+                return content
+            }
+            return "没有内容"
+        } catch {
+            return "连接失败：\(error.localizedDescription)"
+        }
+    }
+
+    let freeModels: [(String, String, String)] = [
+        ("DeepSeek V4.1 Flash", "deepseek-v4.1-flash-free", "免费 · 快"),
+        ("MiMo v2.6 Flash", "mimo-v2.6-flash-free", "免费 · 轻"),
+        ("Muse Ember 1.1", "muse-ember-1.1-free", "免费 · 视觉"),
+        ("Nemotron 3.5 Super", "nemotron-3.5-super-vl-free", "免费 · 视觉"),
+        ("Nemotron 3.5 Lightning", "nemotron-3.5-lightning-free", "免费 · 极快"),
+        ("HY4 Flash", "hy4-flash-free", "免费"),
+        ("SubQ Savant 1.4", "subq-savant-1.4-free", "免费"),
+        ("Flint 1.1", "flint-v1.1-free", "免费"),
+    ]
+
+    func fetchModels() async -> [String] {
+        guard let url = URL(string: trimmedBase + "/v1/models") else { return [] }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 15
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let list = obj["data"] as? [[String: Any]] else { return [] }
+            return list.compactMap { $0["id"] as? String }
+        } catch {
+            return []
+        }
+    }
+}
