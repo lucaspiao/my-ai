@@ -293,23 +293,40 @@ def do_phone_action(a):
 def run_task(tid, goal, max_steps, model):
     task = TASKS[tid]
     task["status"] = "running"
+    history = []
+    started = time.time()
     try:
         for i in range(int(max_steps or 10)):
+            if time.time() - started > 900:
+                task["status"] = "timeout"
+                task["error"] = "超过 15 分钟自动停止"
+                return
             b64 = base64.b64encode(shot_png()).decode()
             ui = parse_ui(source_xml())
             brief = [{"l": e["label"] or e["value"], "c": e["center"], "t": e["type"]}
                      for e in ui[:80]]
+            hint = ""
+            if len(history) >= 2 and history[-1] == history[-2]:
+                hint = ("\n注意：上一步动作和再上一步完全一样，说明没生效。"
+                        "请换个做法（比如先滑动、或点别的元素、或等待）。")
             msgs = [
                 {"role": "system", "content": PHONE_SYSTEM},
                 {"role": "user", "content": [
-                    {"type": "text", "text": "目标：%s\n第 %d 步。可点击元素(JSON)：%s\n请给出下一步。"
-                     % (goal, i + 1, json.dumps(brief, ensure_ascii=False))},
+                    {"type": "text", "text": "目标：%s\n第 %d 步。可点击元素(JSON)：%s%s\n请给出下一步。"
+                     % (goal, i + 1, json.dumps(brief, ensure_ascii=False), hint)},
                     {"type": "image_url", "image_url": {"url": "data:image/png;base64," + b64}},
                 ]},
             ]
             step = parse_json(llm_chat(msgs, model))
             task["steps"].append(step)
             task["updated"] = time.time()
+            sig = json.dumps({k: step.get(k) for k in ("action", "x", "y", "x2", "y2", "text")},
+                             sort_keys=True)
+            history.append(sig)
+            if len(history) >= 4 and len(set(history[-4:])) == 1:
+                task["status"] = "stuck"
+                task["error"] = "连续 4 步相同动作，已自动停止"
+                return
             if step.get("action") == "done":
                 task["status"] = "done"
                 return
