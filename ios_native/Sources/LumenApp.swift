@@ -120,10 +120,12 @@ final class AppModel: ObservableObject {
         let replyIndex = active.messages.count - 1
         busy = true
         island("思考中", "\(modelName) · \(levelName)")
+        Island.shared.start(status: "思考中", detail: "\(modelName) · \(levelName)")
 
         defer {
             busy = false
             islandIdle()
+            Island.shared.end()
         }
 
         var msgs: [[String: Any]] = [["role": "system", "content": systemPrompt]]
