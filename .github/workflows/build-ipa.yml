@@ -20,6 +20,16 @@ jobs:
           flutter create --platforms=ios --org com.example --project-name myai .
           flutter pub get
 
+      - name: Allow local HTTP (self-hosted relay)
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import plistlib, pathlib
+          p = pathlib.Path('ios/Runner/Info.plist')
+          d = plistlib.loads(p.read_bytes())
+          d['NSAppTransportSecurity'] = {'NSAllowsArbitraryLoads': True}
+          p.write_bytes(plistlib.dumps(d))
+          PY
+
       - name: Build (no codesign)
         run: flutter build ios --release --no-codesign
 
