@@ -18,7 +18,7 @@ class AppSettings {
   String apiKey;
   String model;
   String modelName;
-  int level; // 0杞?1鏍囧噯 2娣卞害 3鏋佹繁
+  int level;
   String systemPrompt;
   bool deepThink;
   bool smartSearch;
@@ -37,7 +37,7 @@ class AppSettings {
   });
 
   String get normalizedBase => baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-  String get levelName => const ['杞?, '鏍囧噯', '娣卞害', '鏋佹繁'][level];
+  String get levelName => const ['轻', '标准', '深度', '极深'][level];
 }
 
 class Msg {
@@ -71,7 +71,7 @@ class _MyAIAppState extends State<MyAIApp> {
       model: 'deepseek-chat',
       modelName: 'DeepSeek V3',
       level: 1,
-      systemPrompt: '浣犳槸鎴戜笓灞炵殑 AI 鍔╂墜锛屼腑鏂囧洖绛旓紝绠€娲佺洿鎺ャ€?,
+      systemPrompt: '你是我专属的 AI 助手，中文回答，简洁直接。',
       deepThink: true,
       smartSearch: false,
       soundOn: false,
@@ -137,14 +137,14 @@ class ChatPage extends StatefulWidget {
 
 class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   final GlobalKey<ScaffoldState> _scaffold = GlobalKey();
-  final List<ChatSession> _sessions = [ChatSession('鏂颁細璇?)];
+  final List<ChatSession> _sessions = [ChatSession('新会话')];
   final TextEditingController _input = TextEditingController();
   final TextEditingController _search = TextEditingController();
   final ScrollController _scroll = ScrollController();
   bool _busy = false;
   bool _islandOpen = false;
-  String _islandTitle = '绌洪棽';
-  String _islandSub = '绛夊緟鎸囦护';
+  String _islandTitle = '空闲';
+  String _islandSub = '等待指令';
   String _searchText = '';
   late final AnimationController _orb;
 
@@ -155,7 +155,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _orb = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
-    _cur.msgs.add(Msg('ai', '椤舵爮鏀瑰ソ浜嗭細宸︿笂璁剧疆銆佸彸涓婁笁妯潬銆傚彸婊戜篃鑳芥媺鍑轰細璇濇娊灞夈€?));
+    _cur.msgs.add(Msg('ai', '顶栏改好了：左上设置、右上三横杠。右滑也能拉出会话抽屉。'));
   }
 
   @override
@@ -187,7 +187,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   void _islandIdle() {
     setState(() {
       _islandOpen = false;
-      _islandTitle = '绌洪棽';
+      _islandTitle = '空闲';
     });
   }
 
@@ -195,17 +195,17 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     final text = _input.text.trim();
     if (text.isEmpty || _busy) return;
     if (s.apiKey.isEmpty) {
-      _toast('璇峰厛鍦ㄨ缃噷濉?API Key');
+      _toast('请先在设置里填 API Key');
       return;
     }
     _input.clear();
     setState(() {
       _cur.msgs.add(Msg('user', text));
-      if (_cur.title == '鏂颁細璇?) _cur.title = text.length > 12 ? text.substring(0, 12) : text;
+      if (_cur.title == '新会话') _cur.title = text.length > 12 ? text.substring(0, 12) : text;
       _busy = true;
     });
     _scrollDown();
-    _island('鎬濊€冧腑', '${s.modelName} 路 ${s.levelName}');
+    _island('思考中', '${s.modelName} · ${s.levelName}');
 
     final reply = Msg('ai', '');
     setState(() => _cur.msgs.add(reply));
@@ -233,7 +233,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
       final resp = await client.send(req).timeout(const Duration(seconds: 120));
       if (resp.statusCode != 200) {
         final err = await resp.stream.bytesToString();
-        setState(() => reply.content = '璇锋眰澶辫触(${resp.statusCode})锛?err');
+        setState(() => reply.content = '请求失败(${resp.statusCode})：$err');
         return;
       }
       await for (final line in resp.stream.transform(utf8.decoder).transform(const LineSplitter())) {
@@ -262,7 +262,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
         } catch (_) {}
       }
     } catch (e) {
-      setState(() => reply.content += '\n[閿欒] $e');
+      setState(() => reply.content += '\n[错误] $e');
     } finally {
       setState(() => _busy = false);
       _islandIdle();
@@ -272,7 +272,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
 
   void _newChat() {
     setState(() {
-      _sessions.insert(0, ChatSession('鏂颁細璇?));
+      _sessions.insert(0, ChatSession('新会话'));
     });
     _islandIdle();
   }
@@ -330,7 +330,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
           IconButton(
             icon: const Icon(Icons.settings, size: 20),
             onPressed: _openSettings,
-            tooltip: '璁剧疆',
+            tooltip: '设置',
           ),
           Expanded(
             child: GestureDetector(
@@ -339,7 +339,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text('My AI', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  Text('${s.modelName} 路 ${s.levelName}',
+                  Text('${s.modelName} · ${s.levelName}',
                       style: TextStyle(fontSize: 10.5, color: Colors.white.withOpacity(.6))),
                 ],
               ),
@@ -348,7 +348,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
           IconButton(
             icon: const Icon(Icons.menu, size: 22),
             onPressed: () => _scaffold.currentState?.openDrawer(),
-            tooltip: '鑿滃崟',
+            tooltip: '菜单',
           ),
         ],
       ),
@@ -416,7 +416,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
               border: isUser ? null : Border.all(color: Colors.white.withOpacity(.18)),
             ),
             child: Text(
-              m.content.isEmpty ? '鈥? : m.content,
+              m.content.isEmpty ? '...' : m.content,
               style: const TextStyle(fontSize: 14.5, height: 1.5, color: Colors.white),
             ),
           ),
@@ -431,20 +431,20 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
       child: Row(
         children: [
-          _toggle('娣卞害鎬濊€?, s.deepThink, (v) { setState(() => s.deepThink = v); widget.onSave(); }),
+          _toggle('深度思考', s.deepThink, (v) { setState(() => s.deepThink = v); widget.onSave(); }),
           const SizedBox(width: 7),
-          _toggle('鏅鸿兘鎼滅储', s.smartSearch, (v) { setState(() => s.smartSearch = v); widget.onSave(); }),
+          _toggle('智能搜索', s.smartSearch, (v) { setState(() => s.smartSearch = v); widget.onSave(); }),
           const SizedBox(width: 7),
-          _toggle('澹伴煶', s.soundOn, (v) { setState(() => s.soundOn = v); widget.onSave(); }),
+          _toggle('声音', s.soundOn, (v) { setState(() => s.soundOn = v); widget.onSave(); }),
           const SizedBox(width: 7),
-          _action('璇煶閫氳瘽', Icons.call, _openCall),
+          _action('语音通话', Icons.call, _openCall),
         ],
       ),
     );
   }
 
   Widget _chips() {
-    final chips = ['鎬荤粨', '缈昏瘧', '鍐欎唬鐮?, '浠诲姟鍙?];
+    final chips = ['总结', '翻译', '写代码', '任务台'];
     return SizedBox(
       height: 40,
       child: ListView.separated(
@@ -454,10 +454,10 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, i) => GestureDetector(
           onTap: () {
-            if (chips[i] == '浠诲姟鍙?) {
+            if (chips[i] == '任务台') {
               _openTask();
             } else {
-              _input.text = chips[i] == '鎬荤粨' ? '鎬荤粨杩欐瀵硅瘽' : chips[i] == '缈昏瘧' ? '缈昏瘧鎴愯嫳鏂? : '甯垜鍐欎竴娈典唬鐮?;
+              _input.text = chips[i] == '总结' ? '总结这段对话' : chips[i] == '翻译' ? '翻译成英文' : '帮我写一段代码';
             }
           },
           child: Container(
@@ -528,7 +528,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
           children: [
             IconButton(
               icon: const Icon(Icons.attach_file, size: 19, color: Colors.white70),
-              onPressed: () => _input.text = '鍙戦€侀檮浠?,
+              onPressed: () => _input.text = '发送附件',
             ),
             Expanded(
               child: TextField(
@@ -537,7 +537,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                 maxLines: 4,
                 style: const TextStyle(fontSize: 14.5),
                 decoration: InputDecoration(
-                  hintText: '鍙戞秷鎭€?,
+                  hintText: '发消息...',
                   hintStyle: TextStyle(color: Colors.white.withOpacity(.4)),
                   border: InputBorder.none,
                   isDense: true,
@@ -569,8 +569,8 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   }
 
   void _voiceInput() {
-    _island('姝ｅ湪鍚€?, '璇煶杈撳叆');
-    setState(() => _input.text = '甯垜鎶婂垰鎵嶇殑鍐呭鎬荤粨涓€涓?);
+    _island('正在听...', '语音输入');
+    setState(() => _input.text = '帮我把刚才的内容总结一下');
     Future.delayed(const Duration(seconds: 2), _islandIdle);
   }
 
@@ -597,7 +597,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
               child: FilledButton.icon(
                 onPressed: () { _newChat(); Navigator.of(context).pop(); },
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('鏂颁細璇?),
+                label: const Text('新会话'),
                 style: FilledButton.styleFrom(
                   backgroundColor: _tintA,
                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -612,7 +612,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                 onChanged: (v) => setState(() => _searchText = v),
                 style: const TextStyle(fontSize: 13),
                 decoration: InputDecoration(
-                  hintText: '鎼滅储瀵硅瘽鍐呭鈥?,
+                  hintText: '搜索对话内容...',
                   hintStyle: TextStyle(fontSize: 13, color: Colors.white.withOpacity(.4)),
                   prefixIcon: const Icon(Icons.search, size: 18),
                   isDense: true,
@@ -624,7 +624,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
             ),
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
-              child: Text('鏈€杩?, style: TextStyle(fontSize: 10.5, color: Colors.white38, letterSpacing: .5)),
+              child: Text('最近', style: TextStyle(fontSize: 10.5, color: Colors.white38, letterSpacing: .5)),
             ),
             Expanded(
               child: ListView.builder(
@@ -649,19 +649,19 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
             const Divider(height: 1),
             ListTile(
               leading: const CircleAvatar(radius: 16, backgroundColor: _tintA, child: Text('L', style: TextStyle(fontSize: 13))),
-              title: const Text('鎴戠殑璐﹀彿', style: TextStyle(fontSize: 13.5)),
-              subtitle: const Text('鍏嶈垂棰濆害 路 鍓╀綑 82%', style: TextStyle(fontSize: 11)),
+              title: const Text('我的账号', style: TextStyle(fontSize: 13.5)),
+              subtitle: const Text('免费额度 · 剩余 82%', style: TextStyle(fontSize: 11)),
               onTap: _openStatus,
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Row(
                 children: [
-                  Expanded(child: _drawerBtn('璁剧疆', Icons.settings, _openSettings)),
+                  Expanded(child: _drawerBtn('设置', Icons.settings, _openSettings)),
                   const SizedBox(width: 8),
-                  Expanded(child: _drawerBtn('鐘舵€?, Icons.info_outline, _openStatus)),
+                  Expanded(child: _drawerBtn('状态', Icons.info_outline, _openStatus)),
                   const SizedBox(width: 8),
-                  Expanded(child: _drawerBtn('鏇村', Icons.more_horiz, _openStatus)),
+                  Expanded(child: _drawerBtn('更多', Icons.more_horiz, _openStatus)),
                 ],
               ),
             ),
@@ -698,19 +698,19 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: const Color(0xFF121624),
-        title: const Text('褰撳墠鐘舵€?, style: TextStyle(fontSize: 17)),
+        title: const Text('当前状态', style: TextStyle(fontSize: 17)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _statRow('杩愯鏃堕暱', '3 澶?12 灏忔椂'),
-            _statRow('浠婃棩娑堣€?, '楼 0.18'),
-            _statRow('绱娑堣€?, '楼 1.23'),
+            _statRow('运行时长', '3 天 12 小时'),
+            _statRow('今日消耗', '¥ 0.18'),
+            _statRow('累计消耗', '¥ 1.23'),
             _statRow('Tokens', '128.4K'),
-            _statRow('妯″瀷 / 绛夌骇', '${s.modelName} 路 ${s.levelName}'),
+            _statRow('模型 / 等级', '${s.modelName} · ${s.levelName}'),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('鐭ラ亾浜?)),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('知道了')),
         ],
       ),
     );
@@ -730,8 +730,8 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   }
 
   void _openTask() {
-    _island('浠诲姟鎵ц涓?, '宸茶繍琛?3h 12m');
-    _toast('24 灏忔椂宸ヤ綔鍙帮細闇€瑕佺數鑴戠 Agent 鏈嶅姟锛堜笅涓€姝ュ仛锛?);
+    _island('任务执行中', '已运行 3h 12m');
+    _toast('24 小时工作台：需要电脑端 Agent 服务（下一步做）');
   }
 
   void _openCall() {
@@ -746,11 +746,11 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) {
           final models = const [
-            ['DeepSeek V3', 'deepseek-chat', '蹇€佷究瀹滐紝鏃ュ父棣栭€?],
-            ['DeepSeek R1', 'deepseek-reasoner', '寮烘帹鐞嗭紝閫傚悎闅鹃'],
-            ['GPT-4o', 'gpt-4o', '澶氭ā鎬佸叏鑳?],
-            ['Claude Sonnet', 'claude-3-5-sonnet', '闀挎枃涓庝唬鐮佸己'],
-            ['Gemini 2.0', 'gemini-2.0-flash', '瓒呴暱涓婁笅鏂?],
+            ['DeepSeek V3', 'deepseek-chat', '快、便宜，日常首选'],
+            ['DeepSeek R1', 'deepseek-reasoner', '强推理，适合难题'],
+            ['GPT-4o', 'gpt-4o', '多模态全能'],
+            ['Claude Sonnet', 'claude-3-5-sonnet', '长文与代码强'],
+            ['Gemini 2.0', 'gemini-2.0-flash', '超长上下文'],
           ];
           return SafeArea(
             child: Padding(
@@ -759,7 +759,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('妯″瀷', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  const Text('模型', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
                   ...models.map((m) {
                     final on = s.model == m[1];
@@ -777,7 +777,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                     );
                   }),
                   const SizedBox(height: 8),
-                  const Text('鎬濊€冪瓑绾?, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                  const Text('思考等级', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   Row(
                     children: List.generate(4, (i) {
@@ -795,7 +795,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                                 color: on ? null : Colors.white.withOpacity(.07),
                                 borderRadius: BorderRadius.circular(11),
                               ),
-                              child: Text(const ['杞?, '鏍囧噯', '娣卞害', '鏋佹繁'][i],
+                              child: Text(const ['轻', '标准', '深度', '极深'][i],
                                   style: TextStyle(fontSize: 12, color: on ? Colors.white : Colors.white60)),
                             ),
                           ),
@@ -830,11 +830,11 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('璁剧疆', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  const Text('设置', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
                   _field('API Base URL', base),
                   _field('API Key', key, obscure: true),
-                  _field('绯荤粺鎻愮ず璇?, prompt, lines: 3),
+                  _field('系统提示词', prompt, lines: 3),
                   const SizedBox(height: 6),
                   FilledButton(
                     onPressed: () {
@@ -846,7 +846,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                       widget.onSave();
                       Navigator.of(ctx).pop();
                     },
-                    child: const Text('淇濆瓨'),
+                    child: const Text('保存'),
                   ),
                 ],
               ),
@@ -930,7 +930,7 @@ class _CallPageState extends State<CallPage> {
             const SizedBox(height: 26),
             const Text('My AI', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
-            Text('姝ｅ湪閫氳瘽 路 $mm:$ss', style: const TextStyle(fontSize: 12, color: Colors.white54)),
+            Text('正在通话 · $mm:$ss', style: const TextStyle(fontSize: 12, color: Colors.white54)),
             const SizedBox(height: 26),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
