@@ -32,8 +32,10 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: Lumen
-        CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.2"
+        CFBundleVersion: "7"
+        UIBackgroundModes:
+          - audio
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
