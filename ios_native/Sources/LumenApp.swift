@@ -1,6 +1,46 @@
 import SwiftUI
 import Foundation
 import UIKit
+import AVFoundation
+
+/// 静音音频保活：让 App 切到后台后仍能继续收完回复（侧载 App 可用，上架会被拒，但我们不上架）
+final class KeepAlive {
+    static let shared = KeepAlive()
+    private var player: AVAudioPlayer?
+    private var started = false
+
+    func start() {
+        guard !started else { return }
+        started = true
+        do {
+            let s = AVAudioSession.sharedInstance()
+            try s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try s.setActive(true)
+            player = try AVAudioPlayer(data: Self.silentWAV())
+            player?.numberOfLoops = -1
+            player?.volume = 0
+            player?.play()
+        } catch {
+            started = false
+        }
+    }
+
+    private static func silentWAV() -> Data {
+        let sampleRate = 8000
+        let samples = 1600                 // 0.2 秒
+        let dataSize = samples             // 8-bit mono
+        var d = Data()
+        func le32(_ v: Int) { var x = UInt32(v).littleEndian; withUnsafeBytes(of: &x) { d.append(contentsOf: $0) } }
+        func le16(_ v: Int) { var x = UInt16(v).littleEndian; withUnsafeBytes(of: &x) { d.append(contentsOf: $0) } }
+        d.append(contentsOf: Array("RIFF".utf8)); le32(36 + dataSize)
+        d.append(contentsOf: Array("WAVE".utf8))
+        d.append(contentsOf: Array("fmt ".utf8)); le32(16); le16(1); le16(1)
+        le32(sampleRate); le32(sampleRate); le16(1); le16(8)
+        d.append(contentsOf: Array("data".utf8)); le32(dataSize)
+        d.append(Data(repeating: 128, count: dataSize))   // 8-bit 静音中值 128
+        return d
+    }
+}
 
 @main
 struct LumenApp: App {
@@ -77,12 +117,12 @@ final class AppModel: ObservableObject {
 
     init() {
         let d = UserDefaults.standard
-        baseUrl = d.string(forKey: "baseUrl") ?? "https://api.deepseek.com"
+        baseUrl = d.string(forKey: "baseUrl") ?? "https://ai.chatboxai.app/v1"
         apiKey = d.string(forKey: "apiKey") ?? ""
-        model = d.string(forKey: "model") ?? "deepseek-chat"
-        modelName = d.string(forKey: "modelName") ?? "DeepSeek V3"
+        model = d.string(forKey: "model") ?? "deepseek-v4-flash-vision"
+        modelName = d.string(forKey: "modelName") ?? "DeepSeek V4 Flash（直连）"
         level = (d.object(forKey: "level") as? Int) ?? 1
-        systemPrompt = d.string(forKey: "systemPrompt") ?? "你是 Lumen，我的全能 AI 助手，中文回答，简洁直接。"
+        systemPrompt = d.string(forKey: "systemPrompt") ?? "你是 Lumen，我的全能 AI 助手。中文回答，简洁直接，不废话。"
         deepThink = (d.object(forKey: "deepThink") as? Bool) ?? true
         smartSearch = (d.object(forKey: "smartSearch") as? Bool) ?? false
         soundOn = (d.object(forKey: "soundOn") as? Bool) ?? false
@@ -93,6 +133,7 @@ final class AppModel: ObservableObject {
         fallbackName = d.string(forKey: "fallbackName") ?? "DeepSeek V3"
 
         sessions = loadSessions()
+        KeepAlive.shared.start()
     }
 
     private func loadSessions() -> [ChatSession] {
