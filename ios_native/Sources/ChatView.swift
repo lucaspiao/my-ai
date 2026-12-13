@@ -556,7 +556,13 @@ struct SettingsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Button("本机中转（电脑要开着）") {
+                    Button("⭐ Poki 同款直连（最快，电脑可关）") {
+                        m.baseUrl = "https://ai.chatboxai.app/v1"
+                        m.apiKey = ""
+                        m.model = "deepseek-v4-flash-vision"
+                        m.modelName = "DeepSeek V4 Flash（直连）"
+                    }
+                    Button("本机中转（电脑要开着，慢）") {
                         m.baseUrl = "http://192.168.18.133:18898"
                         m.model = "subq-savant-1.4-free"
                         m.modelName = "SubQ Savant 1.4"
@@ -577,7 +583,7 @@ struct SettingsSheet: View {
                         m.modelName = "Gemini 2.0 Flash"
                     }
                 } footer: {
-                    Text("电脑关着也能用的，只有下面三个云端选项（各需要自己的 API Key）。本机中转必须电脑开着并运行 DSH。")
+                    Text("第一个和 Poki 里那个自定义 AI 是同一个线路，不需要电脑、不需要 Key（手机要开 VPN）。下面三个云端各需要自己的 Key。最后一个必须电脑开着。")
                 }
                 Section("连接") {
                     TextField("API Base URL", text: $m.baseUrl)
